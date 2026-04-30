@@ -17,302 +17,14 @@ namespace ospf
         Hello = 0,
         Lsa = 1
     }
-
-    class Router(string name)
+    public enum CLIMode
     {
-        public bool Disabled = false;
-        public string Name = name;
-        private int OwnSequenceNumber = 0;
-        public HashSet<int> ActivePorts = [];
-        public Dictionary<string, (int linkCost, DateTime lastSeen)> Neighbors = [];
-        public Dictionary<string, (string nextHop, int totalCostMs)> Routes = [];
-        public Dictionary<string, Dictionary<string, int>> Topology = [];
-        public Dictionary<string, int> LatestSequences = [];
-        public BlockingCollection<Packet> Inbox = [];
-        public BlockingCollection<(int port, Packet packet)> Outbox = [];
-
-        public void Run()
-        {
-            DateTime nextHello = DateTime.UtcNow;
-
-            while (!Disabled)
-            {
-                if (Inbox.TryTake(out Packet? packet, Constants.pollingIntervalMs))
-                {
-                    switch (packet.Type)
-                    {
-                        case PacketType.Hello:
-                            ProcessHello((HelloPacket)packet);
-                            break;
-                        case PacketType.Lsa:
-                            ProcessLsa((LsaPacket)packet);
-                            break;
-                    }
-                }
-
-                if (DateTime.UtcNow >= nextHello)
-                {
-                    CheckDeadNeighbors();
-                    SendHello();
-                    nextHello = DateTime.UtcNow.AddSeconds(Constants.HelloIntervalSeconds);
-                }
-            }
-        }
-
-        private void CheckDeadNeighbors()
-        {
-            foreach (var neighbor in Neighbors.ToList())
-            {
-                if ((DateTime.UtcNow - neighbor.Value.lastSeen).TotalSeconds > Constants.NeighborAbsenceThresholdSeconds)
-                {
-                    Neighbors.Remove(neighbor.Key);
-                    SendLSA();
-                }
-            }
-        }
-
-        private void SendHello()
-        {
-            foreach (int port in ActivePorts)
-            {
-                Packet packet = new HelloPacket(Name);
-                Outbox.Add((port, packet));
-            }
-        }
-
-        private void ProcessHello(HelloPacket packet)
-        {
-            int costMs = (int)(DateTime.UtcNow - packet.Timestamp).TotalMilliseconds;
-
-            bool changed =
-                !Neighbors.TryGetValue(packet.Source, out var old) ||
-                Math.Abs(old.linkCost - costMs) > Constants.CostChangeThresholdMs;
-
-            Neighbors[packet.Source] = (costMs, DateTime.UtcNow);
-
-            if (changed)
-            {
-                SendLSA();
-            }
-        }
-
-        private void SendLSA()
-        {
-            OwnSequenceNumber++; 
-
-            var lsa = new LsaPacket(
-                Name,
-                OwnSequenceNumber,
-                Neighbors.ToDictionary(n => n.Key, n => n.Value.linkCost)
-            );
-
-            foreach (int port in ActivePorts)
-            {
-                Outbox.Add((port, lsa));
-            }
-        }
-
-        private void ProcessLsa(LsaPacket packet)
-        {
-            if (LatestSequences.TryGetValue(packet.Origin, out int oldSeq) &&
-                oldSeq >= packet.SequenceNumber)
-            {
-                return;
-            }
-
-            LatestSequences[packet.Origin] = packet.SequenceNumber;
-            Topology[packet.Origin] = new Dictionary<string, int>(packet.Links);
-
-            RecalculateRoutes();
-            foreach (int port in ActivePorts)
-            {
-                Outbox.Add((port, packet));
-            }
-        }
-
-        private void RecalculateRoutes()
-        {
-            //djikstra to compute routes from topology
-            var dist = new Dictionary<string, int>();
-            var prev = new Dictionary<string, string?>();
-            var pq = new SortedSet<(int cost, string node)>();
-
-            foreach (var node in Topology.Keys)
-            {
-                dist[node] = int.MaxValue;
-                prev[node] = null;
-            }
-
-            dist[Name] = 0;
-            pq.Add((0, Name));
-
-            while (pq.Count > 0)
-            {
-                var (cost, u) = pq.Min;
-                pq.Remove(pq.Min);
-
-                foreach (var (v, edgeCost) in Topology[u])
-                {
-                    int newCost = cost + edgeCost;
-
-                    if (newCost < dist[v])
-                    {
-                        pq.Remove((dist[v], v));
-                        dist[v] = newCost;
-                        prev[v] = u;
-                        pq.Add((newCost, v));
-                    }
-                }
-            }
-
-            Routes.Clear();
-
-            foreach (var node in dist.Keys)
-            {
-                if (node == Name || dist[node] == int.MaxValue)
-                    continue;
-
-                string nextHop = node;
-                while (prev[nextHop] != Name)
-                    nextHop = prev[nextHop];
-
-                Routes[node] = (nextHop, dist[node]);
-            }
-        }
+        Base = 0,
+        Router = 1,
+        Interface = 2,
+        Link = 3
     }
 
-
-    class Link
-    {
-        public Link(Router router1, int port1, Router router2, int port2, int costMs)
-        {
-            r1 = router1;
-            r1.ActivePorts.Add(port1);
-            this.port1 = port1;
-            r2 = router2;
-            r2.ActivePorts.Add(port2);
-            this.port2 = port2;
-            this.costMs = costMs;
-        }
-
-        public Router r1;
-        public int port1;
-        public Router r2;
-        public int port2;
-        public int costMs;
-    }
-
-    class Network
-    {
-        public void AddRouter(string name)
-        {
-            if (routers.Any(r => r.Name == name))
-            {
-                Console.WriteLine($"Router with name {name} already exists.");
-                return;
-            }
-            Router newRouter = new(name);
-            newRouter.Run();
-            routers.Add(newRouter);
-        }
-
-        public void RemoveRouter(string name)
-        {
-            Router? router = routers.FirstOrDefault(r => r.Name == name);
-            if (router == null)
-            {
-                Console.WriteLine("Router not found.");
-                return;
-            }
-
-            // Remove all links associated with router
-            var linksToRemove = links.Where(l => l.r1 == router || l.r2 == router).ToList();
-            foreach (var link in linksToRemove)
-            {
-                RemoveLink(link.r1.Name, link.port1);
-            }
-            routers.Remove(router);
-        }
-
-        public void AddLink(string routerName1, int port1, string routerName2, int port2, int costMs)
-        {
-            Router? r1 = routers.FirstOrDefault(r => r.Name == routerName1);
-            Router? r2 = routers.FirstOrDefault(r => r.Name == routerName2);
-            if (r1 == null)
-            {
-                Console.WriteLine("Router 1 not found.");
-                return;
-            }
-            if (r2 == null)
-            {
-                Console.WriteLine("Router 2 not found.");
-                return;
-            }
-            if (r1.ActivePorts.Contains(port1))
-            {
-                Console.WriteLine("Port 1 already occupied");
-                return;
-            }
-            if (r2.ActivePorts.Contains(port2))
-            {
-                Console.WriteLine("Port 2 already occupied");
-                return;
-            }
-
-            links.Add(new(r1, port1, r2, port2, costMs));
-        }
-
-        public void RemoveLink(string routerName, int port)
-        {
-            Link? link = links.FirstOrDefault(l =>
-                l.r1.Name == routerName && l.r1.ActivePorts.Contains(port) ||
-                l.r2.Name == routerName && l.r2.ActivePorts.Contains(port)
-            );
-
-            if (link == null)
-            {
-                Console.WriteLine("Link not found.");
-                return;
-            }
-
-            link.r1.ActivePorts.Remove(link.port1);
-            link.r2.ActivePorts.Remove(link.port2);
-            links.Remove(link);
-        }
-
-        private void Forward(Router sender, int port, Packet packet)
-        {
-            var link = links.First(l =>
-                (l.r1 == sender && l.port1 == port) ||
-                (l.r2 == sender && l.port2 == port));
-
-            Router target = link.r1 == sender ? link.r2 : link.r1;
-
-            Task.Run(async () =>
-            {
-                await Task.Delay(link.costMs);
-                target.Inbox.Add(packet);
-            });
-        }
-
-        public void Monitor()
-        {
-            while (active)
-            {
-                foreach (var router in routers)
-                {
-                    if (router.Outbox.TryTake(out var item, 10))
-                    {
-                        Forward(router, item.port, item.packet);
-                    }
-                }
-            }
-        }
-
-        public List<Router> routers = [];
-        public List<Link> links = [];
-        public bool active = true;
-    }
 
     abstract class Packet(string source, PacketType type)
     {
@@ -342,33 +54,147 @@ namespace ospf
             Network net = new();
             Task.Run(net.Monitor);
 
+            net.AddRouter("A");
+            net.AddRouter("B");
+            net.AddRouter("C");
+            net.AddRouter("D");
+            net.AddRouter("E");
+
+            net.AddLink("A", 1, "B", 1, 10);
+            net.AddLink("A", 2, "C", 1, 10);
+            net.AddLink("B", 2, "C", 2, 30);
+            net.AddLink("D", 1, "E", 1, 100);
+
+            CLIMode mode = CLIMode.Base;
+            string? routerName = null;
+            int? intf = null;
+
+
             while (true)
             {
-                Console.Write(">");
-                string input = Console.ReadLine()!;
-                if (input.Split(' ')[0] == "help")
+                switch (mode)
                 {
-                    string help = File.ReadAllText($"{Directory.GetParent(Environment.CurrentDirectory)!.Parent!.Parent!.FullName}/help.txt");
-                    Console.WriteLine(help);
+                    case CLIMode.Base:
+                        Console.Write(">");
+                        break;
+                    case CLIMode.Router:
+                        Console.Write($"{routerName}>");
+                        break;
+                    case CLIMode.Interface:
+                        Console.Write($"{routerName}:{intf}>");
+                        break;
+                    case CLIMode.Link:
+                        Console.Write($"link");
+                        break;
                 }
-                else if (input.Split(' ')[0] == "conf")
+
+                var t = net;
+                string[] inputArgs = Console.ReadLine()!.Split(' ');
+
+                if (mode == CLIMode.Base)
                 {
-                    //conf router
+                    if (inputArgs[0] == "conf")
+                    {
+                        if (net.routers.All(r => r.Name != inputArgs[1]))
+                        {
+                            //Console.WriteLine($"Router with the name {inputArgs[1]} not found");
+                            net.AddRouter(inputArgs[1]);
+                            continue;
+                        }
+                        mode = CLIMode.Router;
+                        routerName = inputArgs[1];
+                    }
+                    else if (inputArgs[0] == "link")
+                    {
+
+                        mode = CLIMode.Link;
+                    }
+                    else if (inputArgs[0] == "show" && inputArgs[1] == "routers")
+                    {
+                        Console.WriteLine("Name | Status");
+                        Console.WriteLine(new string('-', 20));
+                        foreach (var r in net.routers)
+                        {
+                            Console.WriteLine($"{r.Name, -4} | {(r.Disabled ? "Disabled" : "Active")}");
+                        }
+                    }
+                    else if (inputArgs[0] == "show" && inputArgs[1] == "links")
+                    {
+                        Console.WriteLine("Router1 | Port1 | Router2 | Port2 | Cost");
+                        Console.WriteLine(new string('-', 50));
+                        foreach (var l in net.links)
+                        {
+                            Console.WriteLine($"{l.r1.Name, -7} | {l.port1, -5} | {l.r2.Name, -7} | {l.port2, -5} | {l.costMs}");
+                        }
+                    }
+                    else if (inputArgs[0] == "help")
+                    {
+                        string help = File.ReadAllText($"{Directory.GetParent(Environment.CurrentDirectory)!.Parent!.Parent!.FullName}/help.txt");
+                        Console.WriteLine(help);
+                    }
+                    else if (inputArgs[0] == "quit" || inputArgs[0] == "exit")
+                    {
+                        net.routers.ForEach(r => r.Disabled = true);
+                        break;
+                    }
+                    else
+                    {
+                        Console.WriteLine("Unrecognized command. Type 'help' for a list of commands");
+                    }
                 }
-                else
-                { 
-                    Console.WriteLine("Unrecognized command. Type 'help' for a list of commands");
-                    break;
+                else if (mode == CLIMode.Router)
+                {
+                    Router router = net.routers.Find(r => r.Name == routerName)!;
+                    if (inputArgs[0] == "show" && inputArgs[1] == "neighbors")
+                    {
+                        Console.WriteLine("Name | last seen            | link cost");
+                        Console.WriteLine(new string('-', 46));
+                        foreach (var n in router.Neighbors)
+                        {
+                            Console.WriteLine($"{n.Key, -4} | {n.Value.lastSeen} | {n.Value.linkCost}");
+                        }
+                    }
+                    else if (inputArgs[0] == "show" && inputArgs[1] == "routes")
+                    {
+                        Console.WriteLine("Name | next hop            | total cost");
+                        Console.WriteLine(new string('-', 46));
+                        foreach (var n in router.Routes)
+                        {
+                            Console.WriteLine($"{n.Key,-4} | {n.Value.nextHop} | {n.Value.totalCostMs}");
+                        }
+                    }
+                    else if (inputArgs[0] == "shutdown")
+                    {
+                        Console.WriteLine($"Shutting down router {routerName}");
+                        router.Disabled = true;
+                    }
+                    else if (inputArgs[0] == "no" && inputArgs[1] == "shutdown")
+                    {
+                        Console.WriteLine($"Starting up router {routerName}");
+                        router.Disabled = false;
+                    }
+                    else if (inputArgs[0] == "delete")
+                    {
+                        Console.WriteLine($"Deleting router {routerName}");
+                        net.RemoveRouter(router.Name);
+                        mode = CLIMode.Base;
+                        routerName = null;
+                    }
+                    else if (inputArgs[0] == "exit")
+                    {
+                        mode = CLIMode.Base;
+                        routerName = null;
+                    }
+                    else
+                    {
+                        Console.WriteLine("Unrecognized command. Type 'help' for a list of commands");
+                    }
                 }
+                
 
             }
 
-            //net.AddRouter("A");
-            //net.AddRouter("B");
-            //net.AddRouter("C");
-            //net.AddRouter("D");
-
-            //net.AddLink("A", 1, "B", 1, 10);
+            
         }
     }
 }
