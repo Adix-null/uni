@@ -65,8 +65,8 @@ namespace ospf
         public void RemoveLink(string routerName, int port)
         {
             Link? link = links.FirstOrDefault(l =>
-                l.r1.Name == routerName && l.r1.ActivePorts.Contains(port) ||
-                l.r2.Name == routerName && l.r2.ActivePorts.Contains(port)
+                (l.r1.Name == routerName && l.port1 == port) ||
+                (l.r2.Name == routerName && l.port2 == port)
             );
 
             if (link == null)
@@ -78,6 +78,21 @@ namespace ospf
             link.r1.ActivePorts.Remove(link.port1);
             link.r2.ActivePorts.Remove(link.port2);
             links.Remove(link);
+        }
+
+        public void ChangeLinkCost(string routerName, int port, int newCost)
+        {
+            Link? link = links.FirstOrDefault(l =>
+                (l.r1.Name == routerName && l.port1 == port) ||
+                (l.r2.Name == routerName && l.port2 == port)
+            );
+
+            if (link == null)
+            {
+                Console.WriteLine("Link not found.");
+                return;
+            }
+            link.costMs = newCost;
         }
 
         private void Forward(Router sender, int port, Packet packet)

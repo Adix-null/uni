@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Security.Cryptography.X509Certificates;
 
 namespace ospf
 {
@@ -21,8 +22,7 @@ namespace ospf
     {
         Base = 0,
         Router = 1,
-        Interface = 2,
-        Link = 3
+        Link = 2
     }
 
 
@@ -46,9 +46,16 @@ namespace ospf
         public Dictionary<string, int> Links = links;
     }
 
-
     class Program
     {
+        static (string name, int port) parse(string arg)
+        {
+            return arg.Split(':') switch
+            {
+                var arr when arr.Length == 2 && int.TryParse(arr[0], out int p) => (arr[0], p),
+                _ => throw new Exception("Invalid link format. Use 'link RouterName:Port'")
+            };
+        }
         static void Main()
         {
             Network net = new();
@@ -67,8 +74,6 @@ namespace ospf
 
             CLIMode mode = CLIMode.Base;
             string? routerName = null;
-            int? intf = null;
-
 
             while (true)
             {
@@ -80,18 +85,20 @@ namespace ospf
                     case CLIMode.Router:
                         Console.Write($"{routerName}>");
                         break;
-                    case CLIMode.Interface:
-                        Console.Write($"{routerName}:{intf}>");
-                        break;
                     case CLIMode.Link:
-                        Console.Write($"link");
+                        Console.Write("link>");
                         break;
                 }
 
                 var t = net;
                 string[] inputArgs = Console.ReadLine()!.Split(' ');
 
-                if (mode == CLIMode.Base)
+                if (inputArgs[0] == "help")
+                {
+                    string help = File.ReadAllText($"{Directory.GetParent(Environment.CurrentDirectory)!.Parent!.Parent!.FullName}/help.txt");
+                    Console.WriteLine(help);
+                }
+                else if (mode == CLIMode.Base)
                 {
                     if (inputArgs[0] == "conf")
                     {
@@ -99,15 +106,13 @@ namespace ospf
                         {
                             //Console.WriteLine($"Router with the name {inputArgs[1]} not found");
                             net.AddRouter(inputArgs[1]);
-                            continue;
                         }
                         mode = CLIMode.Router;
                         routerName = inputArgs[1];
                     }
                     else if (inputArgs[0] == "link")
                     {
-
-                        mode = CLIMode.Link;
+                        mode = CLIMode.Link;                        
                     }
                     else if (inputArgs[0] == "show" && inputArgs[1] == "routers")
                     {
@@ -115,7 +120,7 @@ namespace ospf
                         Console.WriteLine(new string('-', 20));
                         foreach (var r in net.routers)
                         {
-                            Console.WriteLine($"{r.Name, -4} | {(r.Disabled ? "Disabled" : "Active")}");
+                            Console.WriteLine($"{r.Name,-4} | {(r.Disabled ? "Disabled" : "Active")}");
                         }
                     }
                     else if (inputArgs[0] == "show" && inputArgs[1] == "links")
@@ -124,13 +129,8 @@ namespace ospf
                         Console.WriteLine(new string('-', 50));
                         foreach (var l in net.links)
                         {
-                            Console.WriteLine($"{l.r1.Name, -7} | {l.port1, -5} | {l.r2.Name, -7} | {l.port2, -5} | {l.costMs}");
+                            Console.WriteLine($"{l.r1.Name,-7} | {l.port1,-5} | {l.r2.Name,-7} | {l.port2,-5} | {l.costMs}");
                         }
-                    }
-                    else if (inputArgs[0] == "help")
-                    {
-                        string help = File.ReadAllText($"{Directory.GetParent(Environment.CurrentDirectory)!.Parent!.Parent!.FullName}/help.txt");
-                        Console.WriteLine(help);
                     }
                     else if (inputArgs[0] == "quit" || inputArgs[0] == "exit")
                     {
@@ -190,11 +190,31 @@ namespace ospf
                         Console.WriteLine("Unrecognized command. Type 'help' for a list of commands");
                     }
                 }
-                
+                else if (mode == CLIMode.Link)
+                {
+                    if (inputArgs[0] == "add")
+                    {
+                        var (name1, port1) = parse(inputArgs[1]);
+                        var (name2, port2) = parse(inputArgs[2]);
+                        net.AddLink(name1, port1, name2, port2, int.Parse(inputArgs[3]));
+                    }
+                    else if (inputArgs[0] == "delete")
+                    {
+                        var (name1, port1) = parse(inputArgs[1]);
+                        net.RemoveLink(name1, port1);
+                    }
+                    else if (inputArgs[0] == "change")
+                    {
+                        var (name1, port1) = parse(inputArgs[1]);
+                        net.ChangeLinkCost(name1, port1, int.Parse(inputArgs[2]));
+                    }
+                    else if (inputArgs[0] == "exit")
+                    {
+                        mode = CLIMode.Base;
+                    }
 
-            }
-
-            
+                }
+            }            
         }
     }
 }

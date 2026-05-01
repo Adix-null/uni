@@ -1,1 +1,19 @@
-Figure it out
+help - Show this help message
+Base mode:
+	show routers - display all of the routers in the net
+	show links - display all of the links in the net
+	quit | exit - exit the program
+	link - enter link mode
+	conf <routerName> - enter conf mode for the specified router
+Link mode:
+	add <routerName1:interface1> <routerName2:interface2> <costMs> - add a link between the 2 routers
+	delete <routerName1:interface1> - delete the link between the 2 routers
+	change <routerName1:interface1> <costMs> - change the cost of the link between the 2 routers
+	exit - exit link mode
+Router mode:
+	show neighbors - display the neighbors of the router
+	show routes - display the routing table of the router
+	shutdown - shut down the router
+	no shutdown - start up the router
+	delete - delete the router from the net
+	exit - exit router mode
