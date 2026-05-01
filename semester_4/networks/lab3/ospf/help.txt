@@ -13,6 +13,7 @@ Link mode:
 Router mode:
 	show neighbors - display the neighbors of the router
 	show routes - display the routing table of the router
+	show logs - display the logs of the router's actions
 	shutdown - shut down the router
 	no shutdown - start up the router
 	delete - delete the router from the net

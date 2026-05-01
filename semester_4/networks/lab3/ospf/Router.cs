@@ -14,11 +14,12 @@ namespace ospf
         public Dictionary<string, Dictionary<string, int>> Topology = [];
         public Dictionary<string, int> LatestSequences = [];
         public BlockingCollection<Packet> Inbox = [];
-        
+        public List<string> Logs = [];
 
         public void SendPacket(int port, Packet packet)
         {
             network.Medium.Add((this, port, packet));
+            Logs.Add($"Sent {packet.Type} packet to port {port} at {DateTime.UtcNow} from {packet.Source}; Seq num {OwnSequenceNumber}");
         }
 
         public void Run()
@@ -72,6 +73,7 @@ namespace ospf
 
         private void ProcessHello(HelloPacket packet)
         {
+            Logs.Add($"Received HELLO from {packet.Source} at {DateTime.UtcNow}");
             int costMs = (int)(DateTime.UtcNow - packet.Timestamp).TotalMilliseconds;
 
             bool changed =
@@ -104,6 +106,7 @@ namespace ospf
 
         private void ProcessLsa(LsaPacket packet)
         {
+            Logs.Add($"Received LSA from {packet.Source} at {DateTime.UtcNow} with seq num {packet.SequenceNumber}");
             if (LatestSequences.TryGetValue(packet.Origin, out int oldSeq) &&
                 oldSeq >= packet.SequenceNumber)
             {

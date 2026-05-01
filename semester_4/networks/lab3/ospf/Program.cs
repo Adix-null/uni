@@ -59,7 +59,7 @@ namespace ospf
         static void Main()
         {
             Network net = new();
-            Task.Run(net.Monitor);
+            new Thread(net.Monitor).Start();
 
             net.AddRouter("A");
             net.AddRouter("B");
@@ -148,30 +148,40 @@ namespace ospf
                     if (inputArgs[0] == "show" && inputArgs[1] == "neighbors")
                     {
                         Console.WriteLine("name | last seen            | link cost");
-                        Console.WriteLine(new string('-', 46));
+                        Console.WriteLine(new string('-', 40));
                         foreach (var n in router.Neighbors)
                         {
-                            Console.WriteLine($"{n.Key, -4} | {n.Value.lastSeen} | {n.Value.linkCost}");
+                            Console.WriteLine($"{n.Key,-4} | {n.Value.lastSeen} | {n.Value.linkCost}");
                         }
                     }
                     else if (inputArgs[0] == "show" && inputArgs[1] == "routes")
                     {
                         Console.WriteLine("name | next hop | total cost");
-                        Console.WriteLine(new string('-', 46));
+                        Console.WriteLine(new string('-', 30));
                         foreach (var n in router.Routes)
                         {
-                            Console.WriteLine($"{n.Key,-4} | {n.Value.nextHop, -8} | {n.Value.totalCostMs}");
+                            Console.WriteLine($"{n.Key,-4} | {n.Value.nextHop,-8} | {n.Value.totalCostMs}");
+                        }
+                    }
+                    else if (inputArgs[0] == "show" && inputArgs[1] == "logs")
+                    {
+                        foreach (string l in router.Logs)
+                        {
+                            Console.WriteLine(l);
                         }
                     }
                     else if (inputArgs[0] == "shutdown")
                     {
                         Console.WriteLine($"Shutting down router {routerName}");
                         router.Disabled = true;
+                        router.Logs.Add("Router shut down");
                     }
                     else if (inputArgs[0] == "no" && inputArgs[1] == "shutdown")
                     {
                         Console.WriteLine($"Starting up router {routerName}");
                         router.Disabled = false;
+                        new Thread(router.Run).Start();
+                        router.Logs.Add("Router started up");
                     }
                     else if (inputArgs[0] == "delete")
                     {
