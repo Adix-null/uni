@@ -52,7 +52,7 @@ namespace ospf
         {
             return arg.Split(':') switch
             {
-                var arr when arr.Length == 2 && int.TryParse(arr[0], out int p) => (arr[0], p),
+                var arr when arr.Length == 2 && int.TryParse(arr[1], out int p) => (arr[0], p),
                 _ => throw new Exception("Invalid link format. Use 'link RouterName:Port'")
             };
         }
@@ -67,10 +67,10 @@ namespace ospf
             net.AddRouter("D");
             net.AddRouter("E");
 
-            net.AddLink("A", 1, "B", 1, 10);
-            net.AddLink("A", 2, "C", 1, 10);
-            net.AddLink("B", 2, "C", 2, 30);
-            net.AddLink("D", 1, "E", 1, 100);
+            net.AddLink("A", 1, "B", 1, 100);
+            net.AddLink("A", 2, "C", 1, 100);
+            net.AddLink("B", 2, "C", 2, 500);
+            net.AddLink("D", 1, "E", 1, 200);
 
             CLIMode mode = CLIMode.Base;
             string? routerName = null;
@@ -147,7 +147,7 @@ namespace ospf
                     Router router = net.routers.Find(r => r.Name == routerName)!;
                     if (inputArgs[0] == "show" && inputArgs[1] == "neighbors")
                     {
-                        Console.WriteLine("Name | last seen            | link cost");
+                        Console.WriteLine("name | last seen            | link cost");
                         Console.WriteLine(new string('-', 46));
                         foreach (var n in router.Neighbors)
                         {
@@ -156,11 +156,11 @@ namespace ospf
                     }
                     else if (inputArgs[0] == "show" && inputArgs[1] == "routes")
                     {
-                        Console.WriteLine("Name | next hop            | total cost");
+                        Console.WriteLine("name | next hop | total cost");
                         Console.WriteLine(new string('-', 46));
                         foreach (var n in router.Routes)
                         {
-                            Console.WriteLine($"{n.Key,-4} | {n.Value.nextHop} | {n.Value.totalCostMs}");
+                            Console.WriteLine($"{n.Key,-4} | {n.Value.nextHop, -8} | {n.Value.totalCostMs}");
                         }
                     }
                     else if (inputArgs[0] == "shutdown")
