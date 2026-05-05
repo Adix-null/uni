@@ -28,7 +28,7 @@ namespace ospf
 
             while (!Disabled)
             {
-                if (Inbox.TryTake(out Packet? packet, Constants.pollingIntervalMs))
+                if (Inbox.TryTake(out Packet? packet, Constants.PollingIntervalMs))
                 {
                     switch (packet.Type)
                     {

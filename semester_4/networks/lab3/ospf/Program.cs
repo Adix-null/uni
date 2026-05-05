@@ -1,14 +1,11 @@
-﻿using System.Collections.Concurrent;
-using System.Security.Cryptography.X509Certificates;
-
-namespace ospf
+﻿namespace ospf
 {
     public static class Constants
     {
         public static readonly int MaxSequenceNumber = 1000000;
         public static readonly int HelloIntervalSeconds = 5;
         public static readonly int LsaFloodIntervalSeconds = 10;
-        public static readonly int pollingIntervalMs = 250;
+        public static readonly int PollingIntervalMs = 250;
         public static readonly int NeighborAbsenceThresholdSeconds = 15;
         public static readonly int CostChangeThresholdMs = 50;
     }
@@ -24,7 +21,6 @@ namespace ospf
         Router = 1,
         Link = 2
     }
-
 
     abstract class Packet(string source, PacketType type)
     {
@@ -228,4 +224,3 @@ namespace ospf
         }
     }
 }
-
