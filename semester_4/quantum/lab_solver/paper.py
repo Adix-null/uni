@@ -11,7 +11,7 @@ from qiskit import QuantumCircuit
 from qiskit.quantum_info import SparsePauliOp, Statevector
 
 # config params
-DATASET      = "iris" # "iris" | "wine" | "synthetic"
+DATASET      = "wine" # "iris" | "wine" | "synthetic"
 N_SYNTHETIC  = 1000 # only used when DATASET="synthetic";
 EVAL_EVERY   = 1
 
