@@ -1,0 +1,3 @@
+﻿  pr_winapi.cpp
+C:\Users\adoma\source\repos\pr_winapi\pr_winapi\pr_winapi.cpp(132,30): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data
+  pr_winapi.vcxproj -> C:\Users\adoma\source\repos\pr_winapi\x64\Debug\pr_winapi.exe
