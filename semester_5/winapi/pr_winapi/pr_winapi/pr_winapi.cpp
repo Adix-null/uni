@@ -72,7 +72,7 @@ int WINAPI WinMain(
         szTitle,
         WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT, CW_USEDEFAULT,
-        500, 100,
+        700, 350,
         NULL,
         NULL,
         hInstance,
@@ -122,18 +122,58 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
     switch (message)
     {
     case WM_PAINT:
+    {
         hdc = BeginPaint(hWnd, &ps);
 
-        // Here your application is laid out.
-        // For this introduction, we just print out "Hello, Windows desktop!"
-        // in the top left corner.
-        TextOut(hdc,
-            5, 5,
-            greeting, _tcslen(greeting));
-        // End application-specific layout section.
+        const int colX[2] = { 10, 240 };
+        const int headerY = 10;
+        const int rowHeight = 22;
+
+        // Draw headers
+        LPCTSTR headers[2] = { _T("Name"), _T("Email") };
+        for (int c = 0; c < 2; ++c)
+        {
+            TextOut(hdc, colX[c], headerY, headers[c], _tcslen(headers[c]));
+        }
+        LPCTSTR data[][2] = {
+            { _T("A"), _T("1" ) },
+            { _T("B"), _T("2") },
+            { _T("C"), _T("3")},
+            { _T("D"), _T("4") }
+        };
+        const int rows = sizeof(data) / sizeof(data[0]);
+
+        // Draw rows
+        for (int r = 0; r < rows; ++r)
+        {
+            int y = headerY + (r + 1) * rowHeight;
+            for (int c = 0; c < 2; ++c)
+            {
+                TextOut(hdc, colX[c], y, data[r][c], _tcslen(data[r][c]));
+            }
+        }
+
+        // Optionally draw simple grid lines for clarity
+        HPEN hPenOld = (HPEN)SelectObject(hdc, GetStockObject(BLACK_PEN));
+        // horizontal lines
+        MoveToEx(hdc, 5, headerY - 4, NULL);
+        LineTo(hdc, 680, headerY - 4);
+        for (int r = 0; r <= rows; ++r)
+        {
+            int y = headerY + r * rowHeight + 14;
+            MoveToEx(hdc, 5, y, NULL);
+            LineTo(hdc, 680, y);
+        }
+        // vertical separators
+        MoveToEx(hdc, colX[0] - 5, headerY - 6, NULL);
+        LineTo(hdc, colX[0] - 5, headerY + (rows + 1) * rowHeight + 6);
+        MoveToEx(hdc, colX[1] - 10, headerY - 6, NULL);
+        LineTo(hdc, colX[1] - 10, headerY + (rows + 1) * rowHeight + 6);
+        SelectObject(hdc, hPenOld);
 
         EndPaint(hWnd, &ps);
         break;
+    }
     case WM_DESTROY:
         PostQuitMessage(0);
         break;
