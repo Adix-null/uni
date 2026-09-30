@@ -19,19 +19,32 @@
         <nutraukimo_data>2039-01-01</nutraukimo_data>
         <tipas>keleivinis</tipas>
         <svoris_t>33</svoris_t>
-        <s:sekcija>
-            <s:klasė>Pirma</s:klasė>
-            <s:lovų_kiekis>2</s:lovų_kiekis>
-            <s:vietų_kiekis>4</s:vietų_kiekis>
-            <s:vietos_plotis_cm>120</s:vietos_plotis_cm>
-            <s:vietos_kaina valiuta="EUR">25</s:vietos_kaina>
+        <s:sekcija pavadinimas="A1">
+            <s:klasė>pirma</s:klasė>
+            <s:lovų_kiekis>10</s:lovų_kiekis>
+            <s:vietų_kiekis>20</s:vietų_kiekis>
+            <s:vieta>
+                <s:kaina valiuta="EUR">25</s:kaina>
+                <s:pamušalas>oda</s:pamušalas>
+            </s:vieta>
         </s:sekcija>
-        <s:sekcija>
-            <s:klasė>Antra</s:klasė>
-            <s:lovų_kiekis>1</s:lovų_kiekis>
+        <s:sekcija pavadinimas="B1">
+            <s:klasė>antra</s:klasė>
+            <s:lovų_kiekis>10</s:lovų_kiekis>
+            <s:vietų_kiekis>30</s:vietų_kiekis>
+            <s:vieta>
+                <s:kaina valiuta="EUR">18</s:kaina>
+                <s:pamušalas>medvilnė</s:pamušalas>
+            </s:vieta>
+        </s:sekcija>
+        <s:sekcija pavadinimas="5">
+            <s:klasė>trečia</s:klasė>
+            <s:lovų_kiekis>0</s:lovų_kiekis>
             <s:vietų_kiekis>6</s:vietų_kiekis>
-            <s:vietos_plotis_cm>80</s:vietos_plotis_cm>
-            <s:vietos_kaina valiuta="EUR">18</s:vietos_kaina>
+            <s:vieta>
+                <s:kaina valiuta="EUR">10</s:kaina>
+                <s:pamušalas>medvilnė</s:pamušalas>
+            </s:vieta>
         </s:sekcija>
     </vagonas>
 </traukinys>
