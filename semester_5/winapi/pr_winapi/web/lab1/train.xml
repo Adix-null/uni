@@ -1,0 +1,37 @@
+<traukinys id="LG24-A15"
+    xmlns="https://traukiniai.lt/traukinys"
+    xmlns:s="https://traukiniai.lt/sekcija">
+    
+    <ratai gamintojas="UAB Sunkiva">
+        <medžiaga>ER6</medžiaga>
+        <tarpas_mm>1500</tarpas_mm>
+        <diametras_cm>94.5</diametras_cm>
+    </ratai>
+    <vagonas id="LT-7305">
+        <pagaminimo_data>2018-02-24</pagaminimo_data>
+        <nutraukimo_data>2045-01-01</nutraukimo_data>
+        <tipas>lokomotyvas</tipas>
+        <svoris_t>57</svoris_t>
+        <galia_MW>6</galia_MW>
+    </vagonas>
+    <vagonas id="LT-7312">
+        <pagaminimo_data>2009-07-11</pagaminimo_data>
+        <nutraukimo_data>2039-01-01</nutraukimo_data>
+        <tipas>keleivinis</tipas>
+        <svoris_t>33</svoris_t>
+        <s:sekcija>
+            <s:klasė>Pirma</s:klasė>
+            <s:lovų_kiekis>2</s:lovų_kiekis>
+            <s:vietų_kiekis>4</s:vietų_kiekis>
+            <s:vietos_plotis_cm>120</s:vietos_plotis_cm>
+            <s:vietos_kaina valiuta="EUR">25</s:vietos_kaina>
+        </s:sekcija>
+        <s:sekcija>
+            <s:klasė>Antra</s:klasė>
+            <s:lovų_kiekis>1</s:lovų_kiekis>
+            <s:vietų_kiekis>6</s:vietų_kiekis>
+            <s:vietos_plotis_cm>80</s:vietos_plotis_cm>
+            <s:vietos_kaina valiuta="EUR">18</s:vietos_kaina>
+        </s:sekcija>
+    </vagonas>
+</traukinys>
