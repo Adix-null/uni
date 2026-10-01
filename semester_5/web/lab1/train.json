@@ -1,3 +1,85 @@
 {
-  
+  "traukinys": {
+    "id": "LG24-A15",
+    "ratai": {
+      "gamintojas": "UAB Sunkiva",
+      "medžiaga": "ER6",
+      "tarpas_mm": 1500,
+      "diametras_cm": 94.5
+    },
+    "vagonas": [
+      {
+        "id": "LT-7305",
+        "pagaminimo_data": "2018-02-24",
+        "nutraukimo_data": "2045-01-01",
+        "tipas": "lokomotyvas",
+        "svoris_t": 57,
+        "galia_MW": 6
+      },
+      {
+        "id": "LT-7312",
+        "pagaminimo_data": "2009-07-11",
+        "nutraukimo_data": "2039-01-01",
+        "tipas": "keleivinis",
+        "svoris_t": 33,
+        "sekcija": [
+          {
+            "pavadinimas": "A1",
+            "klase": "pirma",
+            "lovu_kiekis": 10,
+            "vietu_kiekis": 20,
+            "vieta": {
+              "kaina": {
+                "valiuta": "EUR",
+                "value": 25
+              },
+              "pamusalas": "oda"
+            }
+          },
+          {
+            "pavadinimas": "B1",
+            "klase": "antra",
+            "lovu_kiekis": 10,
+            "vietu_kiekis": 30,
+            "vieta": {
+              "kaina": {
+                "valiuta": "EUR",
+                "value": 18
+              },
+              "pamusalas": "medvilnė"
+            }
+          },
+          {
+            "pavadinimas": "5",
+            "klase": "trečia",
+            "lovu_kiekis": 0,
+            "vietu_kiekis": 6,
+            "vieta": {
+              "kaina": {
+                "valiuta": "EUR",
+                "value": 10
+              },
+              "pamusalas": "medvilnė"
+            }
+          }
+        ]
+      },
+      {
+        "id": "DE-BV-0091",
+        "pagaminimo_data": "1996-03-17",
+        "nutraukimo_data": "2029-01-01",
+        "tipas": "krovininis",
+        "svoris_t": 80,
+        "krovinys": "geležies rūda"
+      },
+      {
+        "id": "K11795",
+        "pagaminimo_data": "2013-02-24",
+        "nutraukimo_data": "2040-01-01",
+        "tipas": "krovininis",
+        "svoris_t": 62,
+        "krovinys": "vinilo chloridas"
+      }
+    ]
+  }
 }
