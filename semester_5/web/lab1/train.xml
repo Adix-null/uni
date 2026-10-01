@@ -20,31 +20,45 @@
         <tipas>keleivinis</tipas>
         <svoris_t>33</svoris_t>
         <s:sekcija pavadinimas="A1">
-            <s:klasė>pirma</s:klasė>
-            <s:lovų_kiekis>10</s:lovų_kiekis>
-            <s:vietų_kiekis>20</s:vietų_kiekis>
+            <s:klase>pirma</s:klase>
+            <s:lovu_kiekis>10</s:lovu_kiekis>
+            <s:vietu_kiekis>20</s:vietu_kiekis>
             <s:vieta>
                 <s:kaina valiuta="EUR">25</s:kaina>
-                <s:pamušalas>oda</s:pamušalas>
+                <s:pamusalas>oda</s:pamusalas>
             </s:vieta>
         </s:sekcija>
         <s:sekcija pavadinimas="B1">
-            <s:klasė>antra</s:klasė>
-            <s:lovų_kiekis>10</s:lovų_kiekis>
-            <s:vietų_kiekis>30</s:vietų_kiekis>
+            <s:klase>antra</s:klase>
+            <s:lovu_kiekis>10</s:lovu_kiekis>
+            <s:vietu_kiekis>30</s:vietu_kiekis>
             <s:vieta>
                 <s:kaina valiuta="EUR">18</s:kaina>
-                <s:pamušalas>medvilnė</s:pamušalas>
+                <s:pamusalas>medvilnė</s:pamusalas>
             </s:vieta>
         </s:sekcija>
         <s:sekcija pavadinimas="5">
-            <s:klasė>trečia</s:klasė>
-            <s:lovų_kiekis>0</s:lovų_kiekis>
-            <s:vietų_kiekis>6</s:vietų_kiekis>
+            <s:klase>trečia</s:klase>
+            <s:lovu_kiekis>0</s:lovu_kiekis>
+            <s:vietu_kiekis>6</s:vietu_kiekis>
             <s:vieta>
                 <s:kaina valiuta="EUR">10</s:kaina>
-                <s:pamušalas>medvilnė</s:pamušalas>
+                <s:pamusalas>medvilnė</s:pamusalas>
             </s:vieta>
         </s:sekcija>
+    </vagonas>
+  	<vagonas id="DE-BV-0091">
+        <pagaminimo_data>1996-03-17</pagaminimo_data>
+        <nutraukimo_data>2029-01-01</nutraukimo_data>
+        <tipas>krovininis</tipas>
+        <svoris_t>80</svoris_t>
+      	<krovinys>geležies rūda</krovinys>
+    </vagonas>
+  	<vagonas id="K11795">
+        <pagaminimo_data>2013-02-24</pagaminimo_data>
+        <nutraukimo_data>2040-01-01</nutraukimo_data>
+        <tipas>krovininis</tipas>
+        <svoris_t>62</svoris_t>
+      	<krovinys>vinilo chloridas</krovinys>
     </vagonas>
 </traukinys>
