@@ -5,6 +5,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <tchar.h>
+// Common controls for ListView
+#include <commctrl.h>
+#include <uxtheme.h>
+#include <iostream>
+#pragma comment(lib, "comctl32.lib")
+#pragma comment(lib, "uxtheme.lib")
 
 // Global variables
 
@@ -16,9 +22,32 @@ static TCHAR szTitle[] = _T("Windows Desktop Guided Tour Application");
 
 // Stored instance handle for use in Win32 API calls such as FindResource
 HINSTANCE hInst;
+// ListView handle
+HWND hListView = NULL;
+// Font used for modern UI look
+HFONT hGuiFont = NULL;
 
 // Forward declarations of functions included in this code module:
+
 LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
+
+void OpenConsole() {
+    // 1. Allocate a new console for the calling process
+    if (AllocConsole()) {
+        // 2. Redirect standard stdout stream to the console
+        FILE* fp;
+        freopen_s(&fp, "CONOUT$", "w", stdout);
+
+        // 3. Sync C++ streams with C streams
+        std::ios::sync_with_stdio();
+    }
+}
+
+static DWORD WINAPI Worker(LPVOID param) {
+    int id = (int)(INT_PTR)param;
+    std::cout << "Worker " << id << " running on TID " << GetCurrentThreadId() << std::endl;
+    return 0;
+}
 
 int WINAPI WinMain(
     _In_ HINSTANCE hInstance,
@@ -27,6 +56,8 @@ int WINAPI WinMain(
     _In_ int       nCmdShow
 )
 {
+    //OpenConsole();
+    
     WNDCLASSEX wcex;
 
     wcex.cbSize = sizeof(WNDCLASSEX);
@@ -46,7 +77,7 @@ int WINAPI WinMain(
     {
         MessageBox(NULL,
             _T("Call to RegisterClassEx failed!"),
-            _T("Windows Desktop Guided Tour"),
+            _T("Windows Desktop App"),
             NULL);
 
         return 1;
@@ -54,6 +85,12 @@ int WINAPI WinMain(
 
     // Store instance handle in our global variable
     hInst = hInstance;
+
+    // Initialize common controls (ListView)
+    INITCOMMONCONTROLSEX icex;
+    icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
+    icex.dwICC = ICC_LISTVIEW_CLASSES;
+    InitCommonControlsEx(&icex);
 
     // The parameters to CreateWindowEx explained:
     // WS_EX_OVERLAPPEDWINDOW : An optional extended window style.
@@ -174,7 +211,13 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
         EndPaint(hWnd, &ps);
         break;
     }
+
     case WM_DESTROY:
+        if (hGuiFont)
+        {
+            DeleteObject(hGuiFont);
+            hGuiFont = NULL;
+        }
         PostQuitMessage(0);
         break;
     default:
