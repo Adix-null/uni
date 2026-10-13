@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Pagrindinė traukinio schema. Visi tipai priklauso vardų sričiai
+    https://traukiniai.lt/traukinys (prefiksas "t").
+    Sekcijų tipai importuojami iš sekcija.xsd (vardų sritis https://traukiniai.lt/sekcija).
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:t="https://traukiniai.lt/traukinys"
+           xmlns:s="https://traukiniai.lt/sekcija"
+           targetNamespace="https://traukiniai.lt/traukinys"
+           elementFormDefault="qualified"
+           attributeFormDefault="unqualified">
+
+    <xs:import namespace="https://traukiniai.lt/sekcija" schemaLocation="sekcija.xsd"/>
+
+    <!-- =========================================================
+         1. PAPRASTIEJI TIPAI (simpleType), apriboti standartiniais
+            XML Schema tipais
+         ========================================================= -->
+
+    <!-- pvz. LG24-A15 -->
+    <xs:simpleType name="TraukinioIdTipas">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[A-Z]{2}[0-9]{2}-[A-Z][0-9]{2}"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- pvz. LT-7305, DE-BV-0091, K11795 -->
+    <xs:simpleType name="VagonoIdTipas">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[A-Z]{1,3}(-[A-Z]{2})?-?[0-9]{4,5}"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="GamybosDataTipas">
+        <xs:restriction base="xs:date">
+            <xs:minInclusive value="1950-01-01"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="VagonoTipasTipas">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="lokomotyvas"/>
+            <xs:enumeration value="keleivinis"/>
+            <xs:enumeration value="krovininis"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="SvorisTipas">
+        <xs:restriction base="xs:decimal">
+            <xs:minExclusive value="0"/>
+            <xs:maxInclusive value="150"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="GaliaTipas">
+        <xs:restriction base="xs:decimal">
+            <xs:minExclusive value="0"/>
+            <xs:maxInclusive value="20"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="KrovinysTipas">
+        <xs:restriction base="xs:string">
+            <xs:minLength value="1"/>
+            <xs:maxLength value="100"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="GamintojasTipas">
+        <xs:restriction base="xs:string">
+            <xs:minLength value="2"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="RatuMedziagaTipas">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="ER6"/>
+            <xs:enumeration value="ER7"/>
+            <xs:enumeration value="ER8"/>
+            <xs:enumeration value="ER9"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- išvestas iš xs:positiveInteger, todėl tinka RatuRinkinysTipas apribojimui -->
+    <xs:simpleType name="VezesPlotisTipas">
+        <xs:restriction base="xs:positiveInteger">
+            <xs:minInclusive value="1000"/>
+            <xs:maxInclusive value="1700"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- išvestas iš xs:decimal -->
+    <xs:simpleType name="RatoDiametrasTipas">
+        <xs:restriction base="xs:decimal">
+            <xs:minInclusive value="50"/>
+            <xs:maxInclusive value="130"/>
+            <xs:fractionDigits value="1"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- =========================================================
+         2. SĄRAŠO TIPAS (list): traukinio vagonų eiliškumas,
+            pvz. "LT-7305 LT-7312 DE-BV-0091 K11795"
+            (dar vienas list tipas - s:VietuNumeriuSarasasTipas sekcija.xsd)
+         ========================================================= -->
+
+    <xs:simpleType name="VagonuEiliskumasTipas">
+        <xs:list itemType="t:VagonoIdTipas"/>
+    </xs:simpleType>
+
+    <!-- =========================================================
+         3. SUDĖTINIS TIPAS SU MIŠRIU TURINIU (mixed)
+            Tekstas gali būti maišomas su <svarbu> ir <data> elementais.
+         ========================================================= -->
+
+    <xs:complexType name="PastabaTipas" mixed="true">
+        <xs:choice minOccurs="0" maxOccurs="unbounded">
+            <xs:element name="svarbu" type="xs:string"/>
+            <xs:element name="data" type="xs:date"/>
+        </xs:choice>
+    </xs:complexType>
+
+    <!-- =========================================================
+         4. SUDĖTINIAI TIPAI SU SUDĖTINIU TURINIU (complexContent)
+            RESTRICTION iš mano bazinio tipo
+
+            RatuRinkinysTipas  - mano bazinis (laisvas) tipas
+              └─ RataiTipas    - restriction
+
+         RESTRIKCIJOS PRINCIPAS: kiekvienas dokumentas, tenkinantis
+         išvestinį tipą, privalo tenkinti ir bazinį tipą. Todėl:
+           * elementų tvarka ir vardai turi sutapti su baziniu tipu;
+           * elemento tipas turi būti TOKS PAT arba IŠVESTAS iš bazinio
+             (RatuMedziagaTipas <- xs:string, VezesPlotisTipas <- xs:positiveInteger,
+              RatoDiametrasTipas <- xs:decimal);
+           * minOccurs/maxOccurs galima tik susiaurinti
+             (neprivalomą asiu_kiekis galima pašalinti);
+           * neprivalomą atributą galima padaryti privalomu
+             (gamintojas: optional -> required), jo tipą - susiaurinti.
+         Pažeidimo pavyzdžiai - faile restrikcijos_pazeidimas.xsd.
+         ========================================================= -->
+
+    <xs:complexType name="RatuRinkinysTipas">
+        <xs:sequence>
+            <xs:element name="medžiaga" type="xs:string"/>
+            <xs:element name="tarpas_mm" type="xs:positiveInteger"/>
+            <xs:element name="diametras_cm" type="xs:decimal"/>
+            <xs:element name="asiu_kiekis" type="xs:positiveInteger" minOccurs="0"/>
+        </xs:sequence>
+        <xs:attribute name="gamintojas" type="xs:string" use="optional"/>
+    </xs:complexType>
+
+    <xs:complexType name="RataiTipas">
+        <xs:complexContent>
+            <xs:restriction base="t:RatuRinkinysTipas">
+                <xs:sequence>
+                    <xs:element name="medžiaga" type="t:RatuMedziagaTipas"/>
+                    <xs:element name="tarpas_mm" type="t:VezesPlotisTipas"/>
+                    <xs:element name="diametras_cm" type="t:RatoDiametrasTipas"/>
+                    <!-- asiu_kiekis pašalintas (buvo minOccurs="0") -->
+                </xs:sequence>
+                <xs:attribute name="gamintojas" type="t:GamintojasTipas" use="required"/>
+            </xs:restriction>
+        </xs:complexContent>
+    </xs:complexType>
+
+    <!-- =========================================================
+         5. SUDĖTINIAI TIPAI SU SUDĖTINIU TURINIU (complexContent)
+            EXTENSION iš mano bazinio tipo + CHOICE struktūra
+
+            RiedmuoTipas      - mano bazinis (abstraktus) tipas
+              └─ VagonasTipas - extension: prideda choice ir atributą
+         ========================================================= -->
+
+    <xs:complexType name="RiedmuoTipas" abstract="true">
+        <xs:sequence>
+            <xs:element name="pagaminimo_data" type="t:GamybosDataTipas"/>
+            <xs:element name="nutraukimo_data" type="xs:date"/>
+            <xs:element name="tipas" type="t:VagonoTipasTipas"/>
+            <xs:element name="svoris_t" type="t:SvorisTipas"/>
+            <xs:element name="pastaba" type="t:PastabaTipas" minOccurs="0"/>
+        </xs:sequence>
+        <xs:attribute name="id" type="t:VagonoIdTipas" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="VagonasTipas">
+        <xs:complexContent>
+            <xs:extension base="t:RiedmuoTipas">
+                <!-- CHOICE: vagonas turi ARBA galią (lokomotyvas),
+                     ARBA krovinį (krovininis), ARBA sekcijas (keleivinis) -->
+                <xs:choice>
+                    <xs:element name="galia_MW" type="t:GaliaTipas"/>
+                    <xs:element name="krovinys" type="t:KrovinysTipas"/>
+                    <xs:element ref="s:sekcija" maxOccurs="unbounded"/>
+                </xs:choice>
+                <!-- nuoroda į vagoną, prie kurio šis prikabintas (keyref) -->
+                <xs:attribute name="prikabintas_prie" type="t:VagonoIdTipas" use="optional"/>
+            </xs:extension>
+        </xs:complexContent>
+    </xs:complexType>
+
+    <!-- =========================================================
+         6. TRAUKINYS
+         ========================================================= -->
+
+    <xs:complexType name="TraukinysTipas">
+        <xs:sequence>
+            <xs:element name="ratai" type="t:RataiTipas"/>
+            <xs:element name="vagonas" type="t:VagonasTipas" maxOccurs="unbounded">
+                <!-- UNIQUE: sekcijų pavadinimai viename vagone nesikartoja -->
+                <xs:unique name="sekcijosPavadinimasUnikalus">
+                    <xs:selector xpath="s:sekcija"/>
+                    <xs:field xpath="@pavadinimas"/>
+                </xs:unique>
+            </xs:element>
+            <xs:element name="eiliskumas" type="t:VagonuEiliskumasTipas" minOccurs="0"/>
+        </xs:sequence>
+        <xs:attribute name="id" type="t:TraukinioIdTipas" use="required"/>
+    </xs:complexType>
+
+    <xs:element name="traukinys" type="t:TraukinysTipas">
+        <!-- KEY: vagono id unikalus ir privalomas traukinyje -->
+        <xs:key name="vagonoIdRaktas">
+            <xs:selector xpath="t:vagonas"/>
+            <xs:field xpath="@id"/>
+        </xs:key>
+        <!-- KEYREF: prikabintas_prie turi rodyti į egzistuojantį vagono id -->
+        <xs:keyref name="prikabintasPrieNuoroda" refer="t:vagonoIdRaktas">
+            <xs:selector xpath="t:vagonas"/>
+            <xs:field xpath="@prikabintas_prie"/>
+        </xs:keyref>
+    </xs:element>
+
+</xs:schema>

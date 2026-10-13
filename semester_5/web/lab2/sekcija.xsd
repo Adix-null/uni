@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Sekcijų schema. Visi tipai priklauso vardų sričiai https://traukiniai.lt/sekcija
+    (prefiksas "s"). Ją importuoja traukinys.xsd.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:s="https://traukiniai.lt/sekcija"
+           targetNamespace="https://traukiniai.lt/sekcija"
+           elementFormDefault="qualified"
+           attributeFormDefault="unqualified">
+
+    <!-- =========================================================
+         1. PAPRASTIEJI TIPAI (simpleType), apriboti standartiniais
+            XML Schema tipais
+         ========================================================= -->
+
+    <xs:simpleType name="KlaseTipas">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="pirma"/>
+            <xs:enumeration value="antra"/>
+            <xs:enumeration value="trečia"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="KiekisTipas">
+        <xs:restriction base="xs:nonNegativeInteger">
+            <xs:maxInclusive value="100"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="SekcijosPavadinimasTipas">
+        <xs:restriction base="xs:token">
+            <xs:pattern value="[A-Z0-9]{1,4}"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="PamusalasTipas">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="oda"/>
+            <xs:enumeration value="medvilnė"/>
+            <xs:enumeration value="linas"/>
+            <xs:enumeration value="sintetika"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="ValiutaTipas">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="EUR"/>
+            <xs:enumeration value="USD"/>
+            <xs:enumeration value="PLN"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="SumaTipas">
+        <xs:restriction base="xs:decimal">
+            <xs:minInclusive value="0"/>
+            <xs:fractionDigits value="2"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="ProcentaiTipas">
+        <xs:restriction base="xs:decimal">
+            <xs:minInclusive value="0"/>
+            <xs:maxInclusive value="100"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="VietosNumerisTipas">
+        <xs:restriction base="xs:positiveInteger">
+            <xs:maxInclusive value="100"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- =========================================================
+         2. SĄRAŠO TIPAS (list): laisvų vietų numeriai, pvz. "3 7 12"
+         ========================================================= -->
+
+    <xs:simpleType name="VietuNumeriuSarasasTipas">
+        <xs:list itemType="s:VietosNumerisTipas"/>
+    </xs:simpleType>
+
+    <!-- =========================================================
+         3. SUDĖTINIAI TIPAI SU PAPRASTU TURINIU (simpleContent)
+
+            PiniguSumaTipas          - mano bazinis tipas
+              └─ KainaTipas          - RESTRICTION iš mano bazinio tipo
+                   └─ KainaSuNuolaidaTipas - EXTENSION iš mano tipo
+         ========================================================= -->
+
+    <!-- Bazinis: skaičius + neprivalomas laisvo teksto atributas valiuta -->
+    <xs:complexType name="PiniguSumaTipas">
+        <xs:simpleContent>
+            <xs:extension base="s:SumaTipas">
+                <xs:attribute name="valiuta" type="xs:string" use="optional"/>
+            </xs:extension>
+        </xs:simpleContent>
+    </xs:complexType>
+
+    <!-- Restriction: reikšmė ne didesnė nei 500, atributas valiuta tampa
+         privalomas ir jo tipas susiaurinamas iki ValiutaTipas
+         (ValiutaTipas yra išvestas iš xs:string, todėl apribojimas teisėtas) -->
+    <xs:complexType name="KainaTipas">
+        <xs:simpleContent>
+            <xs:restriction base="s:PiniguSumaTipas">
+                <xs:maxInclusive value="500"/>
+                <xs:attribute name="valiuta" type="s:ValiutaTipas" use="required"/>
+            </xs:restriction>
+        </xs:simpleContent>
+    </xs:complexType>
+
+    <!-- Extension: prie kainos pridedamas neprivalomas nuolaidos atributas -->
+    <xs:complexType name="KainaSuNuolaidaTipas">
+        <xs:simpleContent>
+            <xs:extension base="s:KainaTipas">
+                <xs:attribute name="nuolaida_proc" type="s:ProcentaiTipas" use="optional"/>
+            </xs:extension>
+        </xs:simpleContent>
+    </xs:complexType>
+
+    <!-- =========================================================
+         4. SEKCIJOS STRUKTŪRA
+         ========================================================= -->
+
+    <xs:complexType name="VietaTipas">
+        <xs:sequence>
+            <xs:element name="kaina" type="s:KainaSuNuolaidaTipas"/>
+            <xs:element name="pamusalas" type="s:PamusalasTipas"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:complexType name="SekcijaTipas">
+        <xs:sequence>
+            <xs:element name="klase" type="s:KlaseTipas"/>
+            <xs:element name="lovu_kiekis" type="s:KiekisTipas"/>
+            <xs:element name="vietu_kiekis" type="s:KiekisTipas"/>
+            <xs:element name="laisvos_vietos" type="s:VietuNumeriuSarasasTipas" minOccurs="0"/>
+            <xs:element name="vieta" type="s:VietaTipas" maxOccurs="unbounded"/>
+        </xs:sequence>
+        <xs:attribute name="pavadinimas" type="s:SekcijosPavadinimasTipas" use="required"/>
+    </xs:complexType>
+
+    <!-- Globalus elementas, kurį traukinys.xsd naudoja per ref="s:sekcija" -->
+    <xs:element name="sekcija" type="s:SekcijaTipas"/>
+
+</xs:schema>
