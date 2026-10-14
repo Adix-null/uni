@@ -47,6 +47,7 @@
         <xs:restriction base="xs:string">
             <xs:enumeration value="EUR"/>
             <xs:enumeration value="USD"/>
+            <xs:enumeration value="CHF"/>
             <xs:enumeration value="PLN"/>
         </xs:restriction>
     </xs:simpleType>
