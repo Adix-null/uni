@@ -121,7 +121,6 @@
             <xs:element name="medžiaga" type="xs:string"/>
             <xs:element name="tarpas_mm" type="xs:positiveInteger"/>
             <xs:element name="diametras_cm" type="xs:decimal"/>
-            <xs:element name="asiu_kiekis" type="xs:positiveInteger" minOccurs="0"/>
         </xs:sequence>
         <xs:attribute name="gamintojas" type="xs:string" use="optional"/>
     </xs:complexType>
@@ -133,7 +132,6 @@
                     <xs:element name="medžiaga" type="t:RatuMedziagaTipas"/>
                     <xs:element name="tarpas_mm" type="t:TarpasTipas"/>
                     <xs:element name="diametras_cm" type="t:RatoDiametrasTipas"/>
-                    <!-- asiu_kiekis pašalintas (buvo minOccurs="0") -->
                 </xs:sequence>
                 <xs:attribute name="gamintojas" type="t:GamintojasTipas" use="required"/>
             </xs:restriction>
