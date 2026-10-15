@@ -1,18 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
-    Sekcijų schema. Visi tipai priklauso vardų sričiai https://traukiniai.lt/sekcija
-    (prefiksas "s"). Ją importuoja traukinys.xsd.
--->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
            xmlns:s="https://traukiniai.lt/sekcija"
            targetNamespace="https://traukiniai.lt/sekcija"
            elementFormDefault="qualified"
            attributeFormDefault="unqualified">
-
-    <!-- =========================================================
-         1. PAPRASTIEJI TIPAI (simpleType), apriboti standartiniais
-            XML Schema tipais
-         ========================================================= -->
 
     <xs:simpleType name="KlaseTipas">
         <xs:restriction base="xs:string">
