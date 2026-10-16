@@ -136,4 +136,69 @@ Ir aprašyta
 
 ### JSON schema: 
 
-1. 
+1. 4 skirtingi panaudoti tipai:
+- string: ```"gamintojas": { "type": "string", "minLength": 1 }```
+- number: ```"tarpas_mm": { "type": "number", "minimum": 1000 }```
+- integer: ``` "lovu_kiekis": { "type": "integer", "minimum": 0 }```
+- array:
+```json 
+"sekcija": { 
+    "type": "array", 
+    "minItems": 1, 
+    "items": { 
+        "$ref": "#/definitions/sekcija" 
+    } 
+}
+```
+2. Enum panaudojamas galimoms klasių kategorijoms: ```"klase": { "enum": ["pirma", "antra", "trečia"] }```
+3. 4 valiacijos raktažodžiai:
+- required, vieta privalo turėti laukus kaina ir pamusalas: 
+```json
+"vieta": {
+      "type": "object",
+      "required": ["kaina", "pamusalas"],
+      ...
+}
+```
+- minimum: sekcija turi turėti bent vieną vietą ```"vietu_kiekis": { "type": "integer", "minimum": 1 }```
+- minLength: gamintojo laukas turi turėti kažkiek raidžių ```"gamintojas": { "type": "string", "minLength": 1 }```
+- exclusiveMinimum: svoris turi būti daugiau už 0 tonų ```"svoris_t": { "type": "number", "exclusiveMinimum": 0 }```
+4. (schema.json faile man reikia rašyti du \ , realioje regex išraiškoje rašomas tik 1)
+- Traukinio id turi būti 2 didžiosios raidės, 2 skaičiai, brūkšnys, 1 didžioji raidė, 2 skaičiai:  ```"[A-Z]{2}\d{2}-[A-Z]\d{2}"```
+- Vienas iš vagono formatų, 2 didžiosios raidės, brūkšnys, ir 4 skaičiai: ```[A-Z]{2}-\\d{4}```
+5. 
+- allOf, oneOf: sujungia vagono bendrus elementus ir būtent vieną iš specifinio vagono elementų: 
+```json
+"allOf": [
+    { "$ref": "#/definitions/vagonoBendri" },
+    {
+        "oneOf": [
+            { "$ref": "#/definitions/lokomotyvas" },
+            { "$ref": "#/definitions/keleivinis" },
+            { "$ref": "#/definitions/krovininis" }
+        ]
+    }
+]
+```
+- anyOf: vagono id turi atitikti kažkurį, arba kažkuriuos, formatus: 
+```json
+"anyOf": [
+    { "pattern": "^[A-Z]{2}-\\d{4}$" },
+    { "pattern": "[A-Z]{2}-[A-Z]{2}-\\d{4}" },
+    { "pattern": "^K\\d{5}$" }
+]
+```
+6. definitions: Yra objektas "definitions", laikantis objektų aprašymus. Naudojant $ref jie yra perpanaudojami, kad nerašyti to pačio 2 kartus:
+```json
+"definitions": {
+    "data": {
+        "description": "Data formatu YYYY-MM-DD",
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    ...
+},
+...
+"pagaminimo_data": { "$ref": "#/definitions/data" },
+"nutraukimo_data": { "$ref": "#/definitions/data" },
+```
