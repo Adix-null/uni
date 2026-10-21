@@ -8,7 +8,7 @@
     </xs:restriction>
 </xs:simpleType>
 ```
-2. Vietos numerių sąrašas.
+2. Vietos numerių sąrašas, numeris positiveInteger tipo.
 ```xsd
 <xs:simpleType name="VietuNumeriuSarasasTipas">
     <xs:list itemType="s:VietosNumerisTipas"/>
@@ -87,11 +87,10 @@
     </xs:complexType>
 </xs:schema>
 ```
-6. Mišraus tipo mano originaliam xml faile nėra, bet galėtų būti pvz 
+6. Mišraus tipo pastabos tekstas su data ir boolean.
 ```xml
 <pastaba>
-    Patikrinti stabdžius iki 
-    <data>2026-12-01</data>. Skubu: <svarbu>true</svarbu>
+    Patikrinti stabdžius iki <data>2026-12-01</data>. Skubu: <svarbu>true</svarbu>
 </pastaba>
 ```
 Ir aprašyta
