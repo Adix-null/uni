@@ -63,23 +63,10 @@
         </xs:restriction>
     </xs:simpleType>
 
-    <!-- =========================================================
-         2. SĄRAŠO TIPAS (list): laisvų vietų numeriai, pvz. "3 7 12"
-         ========================================================= -->
-
     <xs:simpleType name="VietuNumeriuSarasasTipas">
         <xs:list itemType="s:VietosNumerisTipas"/>
     </xs:simpleType>
 
-    <!-- =========================================================
-         3. SUDĖTINIAI TIPAI SU PAPRASTU TURINIU (simpleContent)
-
-            PiniguSumaTipas          - mano bazinis tipas
-              └─ KainaTipas          - RESTRICTION iš mano bazinio tipo
-                   └─ KainaSuNuolaidaTipas - EXTENSION iš mano tipo
-         ========================================================= -->
-
-    <!-- Bazinis: skaičius + neprivalomas laisvo teksto atributas valiuta -->
     <xs:complexType name="PiniguSumaTipas">
         <xs:simpleContent>
             <xs:extension base="s:SumaTipas">
@@ -88,9 +75,6 @@
         </xs:simpleContent>
     </xs:complexType>
 
-    <!-- Restriction: reikšmė ne didesnė nei 500, atributas valiuta tampa
-         privalomas ir jo tipas susiaurinamas iki ValiutaTipas
-         (ValiutaTipas yra išvestas iš xs:string, todėl apribojimas teisėtas) -->
     <xs:complexType name="KainaTipas">
         <xs:simpleContent>
             <xs:restriction base="s:PiniguSumaTipas">
@@ -100,7 +84,6 @@
         </xs:simpleContent>
     </xs:complexType>
 
-    <!-- Extension: prie kainos pridedamas neprivalomas nuolaidos atributas -->
     <xs:complexType name="KainaSuNuolaidaTipas">
         <xs:simpleContent>
             <xs:extension base="s:KainaTipas">
@@ -108,10 +91,6 @@
             </xs:extension>
         </xs:simpleContent>
     </xs:complexType>
-
-    <!-- =========================================================
-         4. SEKCIJOS STRUKTŪRA
-         ========================================================= -->
 
     <xs:complexType name="VietaTipas">
         <xs:sequence>
@@ -131,7 +110,6 @@
         <xs:attribute name="pavadinimas" type="s:SekcijosPavadinimasTipas" use="required"/>
     </xs:complexType>
 
-    <!-- Globalus elementas, kurį traukinys.xsd naudoja per ref="s:sekcija" -->
     <xs:element name="sekcija" type="s:SekcijaTipas"/>
 
 </xs:schema>

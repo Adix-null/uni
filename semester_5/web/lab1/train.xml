@@ -1,7 +1,7 @@
 <traukinys id="LG24-A15"
     xmlns="https://traukiniai.lt/traukinys"
     xmlns:s="https://traukiniai.lt/sekcija">
-    
+
     <ratai gamintojas="UAB Sunkiva">
         <medžiaga>ER6</medžiaga>
         <tarpas_mm>1500</tarpas_mm>
@@ -14,7 +14,7 @@
         <svoris_t>57</svoris_t>
         <galia_MW>6</galia_MW>
     </vagonas>
-    <vagonas id="LT-7312">
+    <vagonas id="LT-7312" prikabintas_prie="LT-7305">
         <pagaminimo_data>2009-07-11</pagaminimo_data>
         <nutraukimo_data>2039-01-01</nutraukimo_data>
         <tipas>keleivinis</tipas>
@@ -23,6 +23,7 @@
             <s:klase>pirma</s:klase>
             <s:lovu_kiekis>10</s:lovu_kiekis>
             <s:vietu_kiekis>20</s:vietu_kiekis>
+            <s:laisvos_vietos>3 7 12</s:laisvos_vietos>
             <s:vieta>
                 <s:kaina valiuta="EUR">25</s:kaina>
                 <s:pamusalas>oda</s:pamusalas>
@@ -33,7 +34,7 @@
             <s:lovu_kiekis>10</s:lovu_kiekis>
             <s:vietu_kiekis>30</s:vietu_kiekis>
             <s:vieta>
-                <s:kaina valiuta="EUR">18</s:kaina>
+                <s:kaina valiuta="EUR" nuolaida_proc="10">18</s:kaina>
                 <s:pamusalas>medvilnė</s:pamusalas>
             </s:vieta>
         </s:sekcija>
@@ -52,6 +53,7 @@
         <nutraukimo_data>2029-01-01</nutraukimo_data>
         <tipas>krovininis</tipas>
         <svoris_t>80</svoris_t>
+        <pastaba>Patikrinti stabdžius iki <data>2026-12-01</data>. Skubu: <svarbu>true</svarbu></pastaba>
       	<krovinys>geležies rūda</krovinys>
     </vagonas>
   	<vagonas id="K11795">

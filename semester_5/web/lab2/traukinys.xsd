@@ -10,7 +10,7 @@
 
     <xs:simpleType name="TraukinioIdTipas">
         <xs:restriction base="xs:string">
-            <xs:pattern value="[A-Z]{2}\\d{2}-[A-Z]\\d{2}"/>
+            <xs:pattern value="[A-Z]{2}\d{2}-[A-Z]\d{2}"/>
         </xs:restriction>
     </xs:simpleType>
 
@@ -85,10 +85,6 @@
         </xs:restriction>
     </xs:simpleType>
 
-    <xs:simpleType name="VagonuEiliskumasTipas">
-        <xs:list itemType="t:VagonoIdTipas"/>
-    </xs:simpleType>
-
     <xs:complexType name="PastabaTipas" mixed="true">
         <xs:choice minOccurs="0" maxOccurs="unbounded">
             <xs:element name="svarbu" type="xs:boolean"/>
@@ -152,7 +148,6 @@
                     <xs:field xpath="@pavadinimas"/>
                 </xs:unique>
             </xs:element>
-            <xs:element name="eiliskumas" type="t:VagonuEiliskumasTipas" minOccurs="0"/>
         </xs:sequence>
         <xs:attribute name="id" type="t:TraukinioIdTipas" use="required"/>
     </xs:complexType>

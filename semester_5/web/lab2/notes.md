@@ -8,10 +8,10 @@
     </xs:restriction>
 </xs:simpleType>
 ```
-2. Vagonų eiliškumo sąrašas.
+2. Vietos numerių sąrašas.
 ```xsd
-<xs:simpleType name="VagonuEiliskumasTipas">
-    <xs:list itemType="t:VagonoIdTipas"/>
+<xs:simpleType name="VietuNumeriuSarasasTipas">
+    <xs:list itemType="s:VietosNumerisTipas"/>
 </xs:simpleType>
 ```
 3.1. Bazinis PiniguSumaTipas, iš jo išvestas KainaTipas su apribojimu kad suma < 500.
