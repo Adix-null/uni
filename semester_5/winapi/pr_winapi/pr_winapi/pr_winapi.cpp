@@ -2,51 +2,314 @@
 // compile with: /D_UNICODE /DUNICODE /DWIN32 /D_WINDOWS /c
 
 #include <windows.h>
-#include <stdlib.h>
-#include <string.h>
 #include <tchar.h>
-// Common controls for ListView
 #include <commctrl.h>
-#include <uxtheme.h>
-#include <iostream>
+#include <strsafe.h>
+#include <tlhelp32.h>
+#include <psapi.h>
+#include <iomanip>
+#include <sstream>
+#include <string>
+#include <unordered_map>
+#include <vector>
 #pragma comment(lib, "comctl32.lib")
-#pragma comment(lib, "uxtheme.lib")
+#pragma comment(lib, "psapi.lib")
 
-// Global variables
+struct ProcessInfo
+{
+    DWORD processId;
+    DWORD parentProcessId;
+    DWORD threadCount;
+    std::basic_string<TCHAR> name;
+    std::basic_string<TCHAR> memory;
+    std::basic_string<TCHAR> lifetime;
+};
 
-// The main window class name.
 static TCHAR szWindowClass[] = _T("DesktopApp");
-
-// The string that appears in the application's title bar.
-static TCHAR szTitle[] = _T("Windows Desktop Guided Tour Application");
-
-// Stored instance handle for use in Win32 API calls such as FindResource
+static TCHAR szTitle[] = _T("Task Manager - Processes");
 HINSTANCE hInst;
-// ListView handle
 HWND hListView = NULL;
-// Font used for modern UI look
-HFONT hGuiFont = NULL;
+HWND hStatus = NULL;
 
-// Forward declarations of functions included in this code module:
+static constexpr UINT_PTR kRefreshTimerId = 1;
+static constexpr UINT kRefreshIntervalMs = 1000;
+static constexpr int kStatusHeight = 24;
 
 LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
 
-void OpenConsole() {
-    // 1. Allocate a new console for the calling process
-    if (AllocConsole()) {
-        // 2. Redirect standard stdout stream to the console
-        FILE* fp;
-        freopen_s(&fp, "CONOUT$", "w", stdout);
+void SetStatusError(const TCHAR* operation, DWORD error)
+{
+    std::basic_ostringstream<TCHAR> message;
+    message << operation << _T(" (Windows error ") << error << _T(").");
+    const std::basic_string<TCHAR> text = message.str();
+    SetWindowText(hStatus, text.c_str());
+}
 
-        // 3. Sync C++ streams with C streams
-        std::ios::sync_with_stdio();
+std::basic_string<TCHAR> FormatNumber(DWORD value)
+{
+    std::basic_ostringstream<TCHAR> text;
+    text << value;
+    return text.str();
+}
+
+std::basic_string<TCHAR> FormatMemory(SIZE_T bytes)
+{
+    std::basic_ostringstream<TCHAR> text;
+    text << std::fixed << std::setprecision(1)
+        << static_cast<double>(bytes) / (1024.0 * 1024.0) << _T(" MB");
+    return text.str();
+}
+
+std::basic_string<TCHAR> FormatLifetime(const FILETIME& creationTime, const FILETIME& currentTime)
+{
+    ULARGE_INTEGER creation{};
+    creation.LowPart = creationTime.dwLowDateTime;
+    creation.HighPart = creationTime.dwHighDateTime;
+
+    ULARGE_INTEGER current{};
+    current.LowPart = currentTime.dwLowDateTime;
+    current.HighPart = currentTime.dwHighDateTime;
+    if (current.QuadPart < creation.QuadPart)
+    {
+        return _T("N/A");
+    }
+
+    const ULONGLONG totalSeconds = (current.QuadPart - creation.QuadPart) / 10000000ULL;
+    const ULONGLONG days = totalSeconds / 86400;
+    const ULONGLONG hours = (totalSeconds / 3600) % 24;
+    const ULONGLONG minutes = (totalSeconds / 60) % 60;
+    const ULONGLONG seconds = totalSeconds % 60;
+
+    std::basic_ostringstream<TCHAR> text;
+    if (days > 0)
+    {
+        text << days << _T("d ");
+    }
+    text << std::setfill(static_cast<TCHAR>('0'))
+        << std::setw(2) << hours << _T(":")
+        << std::setw(2) << minutes << _T(":")
+        << std::setw(2) << seconds;
+    return text.str();
+}
+
+void ReadProcessMetrics(ProcessInfo& process, const FILETIME& currentTime)
+{
+    HANDLE processHandle = OpenProcess(
+        PROCESS_QUERY_INFORMATION | PROCESS_VM_READ,
+        FALSE,
+        process.processId);
+    if (!processHandle)
+    {
+        return;
+    }
+
+    PROCESS_MEMORY_COUNTERS_EX memoryCounters{};
+    memoryCounters.cb = sizeof(memoryCounters);
+    if (GetProcessMemoryInfo(
+            processHandle,
+            reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memoryCounters),
+            sizeof(memoryCounters)))
+    {
+        process.memory = FormatMemory(memoryCounters.WorkingSetSize);
+    }
+
+    FILETIME creationTime{};
+    FILETIME exitTime{};
+    FILETIME kernelTime{};
+    FILETIME userTime{};
+    if (GetProcessTimes(
+            processHandle,
+            &creationTime,
+            &exitTime,
+            &kernelTime,
+            &userTime))
+    {
+        process.lifetime = FormatLifetime(creationTime, currentTime);
+    }
+    CloseHandle(processHandle);
+}
+
+void SetListViewCellIfChanged(int row, int column, const std::basic_string<TCHAR>& value)
+{
+    TCHAR current[512]{};
+    ListView_GetItemText(hListView, row, column, current, ARRAYSIZE(current));
+    if (_tcscmp(current, value.c_str()) != 0)
+    {
+        std::basic_string<TCHAR> mutableValue = value;
+        ListView_SetItemText(hListView, row, column, mutableValue.data());
     }
 }
 
-static DWORD WINAPI Worker(LPVOID param) {
-    int id = (int)(INT_PTR)param;
-    std::cout << "Worker " << id << " running on TID " << GetCurrentThreadId() << std::endl;
-    return 0;
+void RefreshProcessList()
+{
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE)
+    {
+        SetStatusError(_T("Could not take process snapshot"), GetLastError());
+        return;
+    }
+
+    PROCESSENTRY32 processEntry{};
+    processEntry.dwSize = sizeof(processEntry);
+    if (!Process32First(snapshot, &processEntry))
+    {
+        const DWORD error = GetLastError();
+        CloseHandle(snapshot);
+        SetStatusError(_T("Could not read process snapshot"), error);
+        return;
+    }
+
+    std::vector<ProcessInfo> processes;
+    do
+    {
+        processes.push_back({
+            processEntry.th32ProcessID,
+            processEntry.th32ParentProcessID,
+            processEntry.cntThreads,
+            processEntry.szExeFile,
+            _T("N/A"),
+            _T("N/A")
+        });
+    } while (Process32Next(snapshot, &processEntry));
+
+    const DWORD error = GetLastError();
+    CloseHandle(snapshot);
+    if (error != ERROR_NO_MORE_FILES)
+    {
+        SetStatusError(_T("Could not finish reading process snapshot"), error);
+        return;
+    }
+
+    FILETIME currentTime{};
+    GetSystemTimeAsFileTime(&currentTime);
+    for (ProcessInfo& process : processes)
+    {
+        ReadProcessMetrics(process, currentTime);
+    }
+
+    std::unordered_map<DWORD, int> existingRows;
+    const int existingCount = ListView_GetItemCount(hListView);
+    for (int row = 0; row < existingCount; ++row)
+    {
+        LVITEM item{};
+        item.mask = LVIF_PARAM;
+        item.iItem = row;
+        if (ListView_GetItem(hListView, &item))
+        {
+            existingRows.emplace(static_cast<DWORD>(item.lParam), row);
+        }
+    }
+
+    for (const ProcessInfo& process : processes)
+    {
+        int row;
+        const auto existing = existingRows.find(process.processId);
+        if (existing != existingRows.end())
+        {
+            row = existing->second;
+            existingRows.erase(existing);
+        }
+        else
+        {
+            LVITEM item{};
+            item.mask = LVIF_TEXT | LVIF_PARAM;
+            item.iItem = ListView_GetItemCount(hListView);
+            item.pszText = const_cast<TCHAR*>(process.name.c_str());
+            item.lParam = static_cast<LPARAM>(process.processId);
+            row = ListView_InsertItem(hListView, &item);
+            if (row == -1)
+            {
+                SetWindowText(hStatus, _T("Could not display all processes."));
+                return;
+            }
+        }
+
+        SetListViewCellIfChanged(row, 0, process.name);
+        SetListViewCellIfChanged(row, 1, FormatNumber(process.processId));
+        SetListViewCellIfChanged(row, 2, process.memory);
+        SetListViewCellIfChanged(row, 3, FormatNumber(process.threadCount));
+        SetListViewCellIfChanged(row, 4, FormatNumber(process.parentProcessId));
+        SetListViewCellIfChanged(row, 5, process.lifetime);
+    }
+
+    for (auto item = existingRows.begin(); item != existingRows.end(); ++item)
+    {
+        ListView_DeleteItem(hListView, item->second);
+        for (auto remaining = std::next(item); remaining != existingRows.end(); ++remaining)
+        {
+            if (remaining->second > item->second)
+            {
+                --remaining->second;
+            }
+        }
+    }
+
+    std::basic_ostringstream<TCHAR> status;
+    status << processes.size() << _T(" processes");
+    const std::basic_string<TCHAR> text = status.str();
+    SetWindowText(hStatus, text.c_str());
+}
+
+bool CreateProcessControls(HWND hWnd)
+{
+    hListView = CreateWindowEx(
+        WS_EX_CLIENTEDGE,
+        WC_LISTVIEW,
+        _T(""),
+        WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL,
+        0, 0, 0, 0,
+        hWnd,
+        NULL,
+        hInst,
+        NULL);
+    if (!hListView)
+    {
+        return false;
+    }
+
+    hStatus = CreateWindowEx(
+        0,
+        _T("STATIC"),
+        _T(""),
+        WS_CHILD | WS_VISIBLE | SS_LEFT,
+        0, 0, 0, kStatusHeight,
+        hWnd,
+        NULL,
+        hInst,
+        NULL);
+    if (!hStatus)
+    {
+        return false;
+    }
+
+    ListView_SetExtendedListViewStyle(
+        hListView,
+        LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
+
+    TCHAR processColumn[] = _T("Process");
+    LVCOLUMN column{};
+    column.mask = LVCF_TEXT | LVCF_WIDTH;
+    column.pszText = processColumn;
+    column.cx = 360;
+    if (ListView_InsertColumn(hListView, 0, &column) == -1)
+    {
+        return false;
+    }
+
+    TCHAR processIdColumn[] = _T("Process ID");
+    column.pszText = processIdColumn;
+    column.cx = 120;
+    if (ListView_InsertColumn(hListView, 1, &column) == -1)
+    {
+        return false;
+    }
+
+    RefreshProcessList();
+    if (!SetTimer(hWnd, kRefreshTimerId, kRefreshIntervalMs, NULL))
+    {
+        SetStatusError(_T("Could not start refresh timer"), GetLastError());
+    }
+    return true;
 }
 
 int WINAPI WinMain(
@@ -56,8 +319,6 @@ int WINAPI WinMain(
     _In_ int       nCmdShow
 )
 {
-    //OpenConsole();
-    
     WNDCLASSEX wcex;
 
     wcex.cbSize = sizeof(WNDCLASSEX);
@@ -78,7 +339,7 @@ int WINAPI WinMain(
         MessageBox(NULL,
             _T("Call to RegisterClassEx failed!"),
             _T("Windows Desktop App"),
-            NULL);
+            MB_OK | MB_ICONERROR);
 
         return 1;
     }
@@ -86,11 +347,17 @@ int WINAPI WinMain(
     // Store instance handle in our global variable
     hInst = hInstance;
 
-    // Initialize common controls (ListView)
     INITCOMMONCONTROLSEX icex;
     icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
     icex.dwICC = ICC_LISTVIEW_CLASSES;
-    InitCommonControlsEx(&icex);
+    if (!InitCommonControlsEx(&icex))
+    {
+        MessageBox(NULL,
+            _T("Could not initialize the ListView control."),
+            _T("Task Manager"),
+            MB_OK | MB_ICONERROR);
+        return 1;
+    }
 
     // The parameters to CreateWindowEx explained:
     // WS_EX_OVERLAPPEDWINDOW : An optional extended window style.
@@ -121,7 +388,7 @@ int WINAPI WinMain(
         MessageBox(NULL,
             _T("Call to CreateWindowEx failed!"),
             _T("Windows Desktop Guided Tour"),
-            NULL);
+            MB_OK | MB_ICONERROR);
 
         return 1;
     }
@@ -144,86 +411,40 @@ int WINAPI WinMain(
     return (int)msg.wParam;
 }
 
-//  FUNCTION: WndProc(HWND, UINT, WPARAM, LPARAM)
-//
-//  PURPOSE:  Processes messages for the main window.
-//
-//  WM_PAINT    - Paint the main window
-//  WM_DESTROY  - post a quit message and return
 LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
-    PAINTSTRUCT ps;
-    HDC hdc;
-    TCHAR greeting[] = _T("Hello, Windows desktop!");
-
     switch (message)
     {
-    case WM_PAINT:
+    case WM_CREATE:
+        return CreateProcessControls(hWnd) ? 0 : -1;
+    case WM_SIZE:
     {
-        hdc = BeginPaint(hWnd, &ps);
-
-        const int colX[2] = { 10, 240 };
-        const int headerY = 10;
-        const int rowHeight = 22;
-
-        // Draw headers
-        LPCTSTR headers[2] = { _T("Name"), _T("Email") };
-        for (int c = 0; c < 2; ++c)
+        const int width = LOWORD(lParam);
+        const int height = HIWORD(lParam);
+        const int listHeight = height > kStatusHeight ? height - kStatusHeight : 0;
+        if (hListView)
         {
-            TextOut(hdc, colX[c], headerY, headers[c], _tcslen(headers[c]));
+            MoveWindow(hListView, 0, 0, width, listHeight, TRUE);
         }
-        LPCTSTR data[][2] = {
-            { _T("A"), _T("1" ) },
-            { _T("B"), _T("2") },
-            { _T("C"), _T("3")},
-            { _T("D"), _T("4") }
-        };
-        const int rows = sizeof(data) / sizeof(data[0]);
-
-        // Draw rows
-        for (int r = 0; r < rows; ++r)
+        if (hStatus)
         {
-            int y = headerY + (r + 1) * rowHeight;
-            for (int c = 0; c < 2; ++c)
-            {
-                TextOut(hdc, colX[c], y, data[r][c], _tcslen(data[r][c]));
-            }
+            MoveWindow(hStatus, 8, listHeight, width - 8, kStatusHeight, TRUE);
         }
-
-        // Optionally draw simple grid lines for clarity
-        HPEN hPenOld = (HPEN)SelectObject(hdc, GetStockObject(BLACK_PEN));
-        // horizontal lines
-        MoveToEx(hdc, 5, headerY - 4, NULL);
-        LineTo(hdc, 680, headerY - 4);
-        for (int r = 0; r <= rows; ++r)
-        {
-            int y = headerY + r * rowHeight + 14;
-            MoveToEx(hdc, 5, y, NULL);
-            LineTo(hdc, 680, y);
-        }
-        // vertical separators
-        MoveToEx(hdc, colX[0] - 5, headerY - 6, NULL);
-        LineTo(hdc, colX[0] - 5, headerY + (rows + 1) * rowHeight + 6);
-        MoveToEx(hdc, colX[1] - 10, headerY - 6, NULL);
-        LineTo(hdc, colX[1] - 10, headerY + (rows + 1) * rowHeight + 6);
-        SelectObject(hdc, hPenOld);
-
-        EndPaint(hWnd, &ps);
-        break;
+        return 0;
     }
-
+    case WM_TIMER:
+        if (wParam == kRefreshTimerId)
+        {
+            RefreshProcessList();
+            return 0;
+        }
+        break;
     case WM_DESTROY:
-        if (hGuiFont)
-        {
-            DeleteObject(hGuiFont);
-            hGuiFont = NULL;
-        }
+        KillTimer(hWnd, kRefreshTimerId);
         PostQuitMessage(0);
-        break;
+        return 0;
     default:
-        return DefWindowProc(hWnd, message, wParam, lParam);
         break;
     }
-
-    return 0;
+    return DefWindowProc(hWnd, message, wParam, lParam);
 }
