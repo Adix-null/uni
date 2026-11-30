@@ -6,7 +6,7 @@ BUILD_DIR := build
 
 CXXFLAGS := -std=c++20 -Wall -Wextra
 CPPFLAGS := -DUNICODE -D_UNICODE
-LDLIBS := -lcomctl32 -luxtheme -lgdi32 -luser32 -lkernel32
+LDLIBS := -lcomctl32 -luxtheme -lpsapi -lgdi32 -luser32 -lkernel32
 
 DEBUG_FLAGS := -g -O0
 RELEASE_FLAGS := -O2 -DNDEBUG

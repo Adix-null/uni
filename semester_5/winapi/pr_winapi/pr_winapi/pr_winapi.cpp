@@ -7,6 +7,7 @@
 #include <strsafe.h>
 #include <tlhelp32.h>
 #include <psapi.h>
+#include <algorithm>
 #include <iomanip>
 #include <sstream>
 #include <string>
@@ -34,15 +35,32 @@ HWND hStatus = NULL;
 static constexpr UINT_PTR kRefreshTimerId = 1;
 static constexpr UINT kRefreshIntervalMs = 1000;
 static constexpr int kStatusHeight = 24;
+static constexpr int kLastColumnIndex = 5;
+static constexpr int kMinimumLastColumnWidth = 130;
 
 LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
+
+void SetStatusText(const TCHAR* text)
+{
+    if (!hStatus)
+    {
+        return;
+    }
+
+    TCHAR current[128]{};
+    GetWindowText(hStatus, current, ARRAYSIZE(current));
+    if (_tcscmp(current, text) != 0)
+    {
+        SetWindowText(hStatus, text);
+    }
+}
 
 void SetStatusError(const TCHAR* operation, DWORD error)
 {
     std::basic_ostringstream<TCHAR> message;
     message << operation << _T(" (Windows error ") << error << _T(").");
     const std::basic_string<TCHAR> text = message.str();
-    SetWindowText(hStatus, text.c_str());
+    SetStatusText(text.c_str());
 }
 
 std::basic_string<TCHAR> FormatNumber(DWORD value)
@@ -104,11 +122,11 @@ void ReadProcessMetrics(ProcessInfo& process, const FILETIME& currentTime)
     }
 
     PROCESS_MEMORY_COUNTERS_EX memoryCounters{};
-    memoryCounters.cb = sizeof(memoryCounters);
+    memoryCounters.cb = static_cast<DWORD>(sizeof(memoryCounters));
     if (GetProcessMemoryInfo(
             processHandle,
             reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memoryCounters),
-            sizeof(memoryCounters)))
+            static_cast<DWORD>(sizeof(memoryCounters))))
     {
         process.memory = FormatMemory(memoryCounters.WorkingSetSize);
     }
@@ -137,6 +155,33 @@ void SetListViewCellIfChanged(int row, int column, const std::basic_string<TCHAR
     {
         std::basic_string<TCHAR> mutableValue = value;
         ListView_SetItemText(hListView, row, column, mutableValue.data());
+    }
+}
+
+void ResizeLastColumn()
+{
+    if (!hListView)
+    {
+        return;
+    }
+
+    RECT clientRect{};
+    if (!GetClientRect(hListView, &clientRect))
+    {
+        return;
+    }
+
+    int fixedWidth = 0;
+    for (int column = 0; column < kLastColumnIndex; ++column)
+    {
+        fixedWidth += ListView_GetColumnWidth(hListView, column);
+    }
+
+    const int availableWidth = clientRect.right - clientRect.left - fixedWidth;
+    const int width = std::max(kMinimumLastColumnWidth, availableWidth);
+    if (width != ListView_GetColumnWidth(hListView, kLastColumnIndex))
+    {
+        ListView_SetColumnWidth(hListView, kLastColumnIndex, width);
     }
 }
 
@@ -232,22 +277,22 @@ void RefreshProcessList()
         SetListViewCellIfChanged(row, 5, process.lifetime);
     }
 
-    for (auto item = existingRows.begin(); item != existingRows.end(); ++item)
+    std::vector<int> staleRows;
+    staleRows.reserve(existingRows.size());
+    for (const auto& item : existingRows)
     {
-        ListView_DeleteItem(hListView, item->second);
-        for (auto remaining = std::next(item); remaining != existingRows.end(); ++remaining)
-        {
-            if (remaining->second > item->second)
-            {
-                --remaining->second;
-            }
-        }
+        staleRows.push_back(item.second);
+    }
+    std::sort(staleRows.rbegin(), staleRows.rend());
+    for (int row : staleRows)
+    {
+        ListView_DeleteItem(hListView, row);
     }
 
     std::basic_ostringstream<TCHAR> status;
     status << processes.size() << _T(" processes");
     const std::basic_string<TCHAR> text = status.str();
-    SetWindowText(hStatus, text.c_str());
+    SetStatusText(text.c_str());
 }
 
 bool CreateProcessControls(HWND hWnd)
@@ -284,26 +329,37 @@ bool CreateProcessControls(HWND hWnd)
 
     ListView_SetExtendedListViewStyle(
         hListView,
-        LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
+        LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
 
     TCHAR processColumn[] = _T("Process");
-    LVCOLUMN column{};
-    column.mask = LVCF_TEXT | LVCF_WIDTH;
-    column.pszText = processColumn;
-    column.cx = 360;
-    if (ListView_InsertColumn(hListView, 0, &column) == -1)
+    TCHAR processIdColumn[] = _T("PID");
+    TCHAR memoryColumn[] = _T("Memory Usage");
+    TCHAR threadsColumn[] = _T("Threads");
+    TCHAR parentProcessColumn[] = _T("Parent PID");
+    TCHAR lifetimeColumn[] = _T("Lifetime");
+    TCHAR* columnNames[] = {
+        processColumn,
+        processIdColumn,
+        memoryColumn,
+        threadsColumn,
+        parentProcessColumn,
+        lifetimeColumn
+    };
+    const int columnWidths[] = { 260, 70, 105, 75, 100, kMinimumLastColumnWidth };
+    const int columnCount = static_cast<int>(ARRAYSIZE(columnNames));
+    for (int i = 0; i < columnCount; ++i)
     {
-        return false;
+        LVCOLUMN column{};
+        column.mask = LVCF_TEXT | LVCF_WIDTH;
+        column.pszText = columnNames[i];
+        column.cx = columnWidths[i];
+        if (ListView_InsertColumn(hListView, i, &column) == -1)
+        {
+            return false;
+        }
     }
 
-    TCHAR processIdColumn[] = _T("Process ID");
-    column.pszText = processIdColumn;
-    column.cx = 120;
-    if (ListView_InsertColumn(hListView, 1, &column) == -1)
-    {
-        return false;
-    }
-
+    ResizeLastColumn();
     RefreshProcessList();
     if (!SetTimer(hWnd, kRefreshTimerId, kRefreshIntervalMs, NULL))
     {
@@ -376,7 +432,7 @@ int WINAPI WinMain(
         szTitle,
         WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT, CW_USEDEFAULT,
-        700, 350,
+        900, 450,
         NULL,
         NULL,
         hInstance,
@@ -425,6 +481,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
         if (hListView)
         {
             MoveWindow(hListView, 0, 0, width, listHeight, TRUE);
+            ResizeLastColumn();
         }
         if (hStatus)
         {
