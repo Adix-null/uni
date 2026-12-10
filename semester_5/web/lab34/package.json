@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "description": "JSON Schema-validated REST API for train data",
-  "main": "server.js",
+  "main": "backend/server.js",
   "type": "module",
   "scripts": {
-    "start": "node server.js",
+    "start": "node backend/server.js",
     "test": "node --test"
   },
   "dependencies": {

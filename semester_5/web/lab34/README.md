@@ -1,7 +1,10 @@
-# Train REST API and frontend
+# Train files
 
-Run `npm install`, then start the server with `npm start`
+The project is split into two parts:
 
-Open `http://localhost:3000` to view the page.
+- `backend/` contains the Express API, JSON schema, train data, and API tests.
+- `frontend/` contains the static HTML, CSS, JavaScript, and favicon.
 
-Run the API tests with `npm test`.
+From this directory, run `npm install` and then `npm start`. Open `http://localhost:3000` to use the frontend.
+
+Run the API tests from this directory with `npm test`.

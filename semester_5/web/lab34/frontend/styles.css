@@ -68,7 +68,7 @@ main {
   padding-block: 1rem 2rem;
 }
 
-section {
+main > section {
   min-width: 0;
   padding: 1.25rem;
   border: 1px solid #dce3e9;
@@ -123,7 +123,7 @@ textarea {
   background: #fff;
 }
 
-.inline-controls input {
+input[type="search"] {
   min-width: 12rem;
 }
 
@@ -204,7 +204,7 @@ th {
   color: #596878;
 }
 
-#train-json {
+#train-form > #train-json {
   min-height: 22rem;
   resize: vertical;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -278,7 +278,7 @@ th {
     flex-direction: column;
   }
 
-  section {
+  main > section {
     padding: 1rem;
   }
 }
@@ -297,7 +297,7 @@ th {
     gap: 0.6rem 1rem;
   }
 
-  section {
+  main > section {
     padding: 0.85rem;
   }
 
@@ -305,7 +305,7 @@ th {
     width: 100%;
   }
 
-  .inline-controls input {
+  input[type="search"] {
     min-width: 0;
     flex: 1 1 100%;
   }
@@ -353,7 +353,7 @@ th {
   }
 
   .table-wrap tbody th::before,
-  .table-wrap tbody td::before {
+  .table-wrap tbody td[data-label]::before {
     color: #435465;
     font-weight: 650;
   }
@@ -362,7 +362,7 @@ th {
     content: "Train ID";
   }
 
-  .table-wrap tbody td::before {
+  .table-wrap tbody td[data-label]::before {
     content: attr(data-label);
   }
 
