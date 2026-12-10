@@ -11,16 +11,10 @@
   <body>
     <header class="page-header">
       <div class="container">
-        <p class="eyebrow">Train records</p>
-        <h1>Train files</h1>
-        <p>View and manage the JSON train records stored by the backend.</p>
+        <h1>Train records</h1>
+        <p>View and manage JSON train records</p>
       </div>
     </header>
-
-    <nav class="container page-nav" aria-label="Page navigation">
-      <a href="#trains">All trains</a>
-      <a href="#editor">Create or edit</a>
-    </nav>
 
     <main class="container">
       <div id="loading" class="loading" role="status" aria-live="polite" hidden>
@@ -38,7 +32,7 @@
           <form id="search-form" class="search-form">
             <label for="search-id">Find by train ID</label>
             <div class="inline-controls">
-              <input id="search-id" name="id" type="search" placeholder="e.g. LG24-A15" required>
+              <input id="search-id" name="id" type="search" required>
               <button type="submit">Search</button>
               <button id="show-all" class="button-secondary" type="button">Show all</button>
             </div>
@@ -65,7 +59,6 @@
         <header class="section-header editor-heading">
           <div>
             <h2 id="editor-heading">Create a train</h2>
-            <p class="muted">Enter a complete train object. The backend validates it against the JSON schema.</p>
           </div>
         </header>
         <form id="train-form">
@@ -80,7 +73,7 @@
     </main>
 
     <footer class="container page-footer">
-      <p>Train file manager</p>
+      <p>Train record manager, 2026</p>
     </footer>
   </body>
 </html>
