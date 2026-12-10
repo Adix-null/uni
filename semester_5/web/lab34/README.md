@@ -1,5 +1,7 @@
-# Train REST API
+# Train REST API and frontend
 
 Run `npm install`, then start the server with `npm start`
 
-Run the API tests with `npm test`
+Open `http://localhost:3000` to view the page.
+
+Run the API tests with `npm test`.

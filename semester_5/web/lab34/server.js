@@ -15,6 +15,8 @@ const validateTrain = ajv.compile(schema);
 export function createApp({ dataDir = join(import.meta.dirname, "data", "trains") } = {}) {
   const app = express();
 
+  app.use(express.static(join(import.meta.dirname, "public")));
+
   async function getTrainPath(id) {
     await mkdir(dataDir, { recursive: true });
     const safeId = basename(id);

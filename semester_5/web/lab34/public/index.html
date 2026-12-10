@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Train files</title>
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="page-header">
+      <div class="container">
+        <p class="eyebrow">Train records</p>
+        <h1>Train files</h1>
+        <p>View and manage the JSON train records stored by the backend.</p>
+      </div>
+    </header>
+
+    <nav class="container page-nav" aria-label="Page navigation">
+      <a href="#trains">All trains</a>
+      <a href="#editor">Create or edit</a>
+    </nav>
+
+    <main class="container">
+      <div id="loading" class="loading" role="status" aria-live="polite" hidden>
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Loading train data…</span>
+      </div>
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+      <section id="trains" aria-labelledby="trains-heading">
+        <header class="section-header">
+          <div>
+            <h2 id="trains-heading">Trains</h2>
+            <p id="train-count" class="muted">Loading train records…</p>
+          </div>
+          <form id="search-form" class="search-form">
+            <label for="search-id">Find by train ID</label>
+            <div class="inline-controls">
+              <input id="search-id" name="id" type="search" placeholder="e.g. LG24-A15" required>
+              <button type="submit">Search</button>
+              <button id="show-all" class="button-secondary" type="button">Show all</button>
+            </div>
+          </form>
+        </header>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Train ID</th>
+                <th scope="col">Wheel manufacturer</th>
+                <th scope="col">Wagons</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="train-list"></tbody>
+          </table>
+        </div>
+        <p id="empty-state" class="empty-state" hidden>No trains found.</p>
+      </section>
+
+      <section id="editor" aria-labelledby="editor-heading">
+        <header class="section-header editor-heading">
+          <div>
+            <h2 id="editor-heading">Create a train</h2>
+            <p class="muted">Enter a complete train object. The backend validates it against the JSON schema.</p>
+          </div>
+        </header>
+        <form id="train-form">
+          <label for="train-json">Train JSON</label>
+          <textarea id="train-json" name="train" rows="20" spellcheck="false" required></textarea>
+          <div class="form-actions">
+            <button id="save-train" type="submit">Create train</button>
+            <button id="cancel-edit" class="button-secondary" type="button" hidden>Cancel edit</button>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <footer class="container page-footer">
+      <p>Train file manager</p>
+    </footer>
+  </body>
+</html>
