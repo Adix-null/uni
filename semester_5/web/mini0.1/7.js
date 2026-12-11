@@ -1,0 +1,1 @@
+const rezultatas = [...new Set(a.filter(a_i => b.includes(a_i)))]
