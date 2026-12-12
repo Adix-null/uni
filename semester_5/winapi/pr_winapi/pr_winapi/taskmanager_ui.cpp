@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <tchar.h>
 #include <commctrl.h>
+#include <commdlg.h>
 #include <shellapi.h>
 #include <shlwapi.h>
 #include <strsafe.h>
@@ -29,17 +30,26 @@ static TCHAR szTitle[] = _T("Task Manager - Processes");
 HINSTANCE hInst;
 HWND hListView = NULL;
 HWND hStatus = NULL;
+HWND hEndProcessButton = NULL;
+HWND hSnapshotButton = NULL;
 TaskCoreApi g_core;
 
 static constexpr UINT_PTR kRefreshTimerId = 1;
 static constexpr UINT kRefreshIntervalMs = 1000;
-static constexpr int kStatusHeight = 24;
+static constexpr int kBottomBarHeight = 42;
+static constexpr int kButtonHeight = 26;
+static constexpr int kEndButtonWidth = 112;
+static constexpr int kSnapshotButtonWidth = 132;
+static constexpr int kButtonGap = 8;
+static constexpr int kWindowMargin = 8;
 static constexpr int kLastColumnIndex = 5;
 static constexpr int kMinimumLastColumnWidth = 130;
 static constexpr int kNoSortColumn = -1;
 static constexpr int kSortIconSize = 12;
 static constexpr int kSortArrowMargin = 8;
 static constexpr UINT_PTR kHeaderSubclassId = 1;
+static constexpr int kEndProcessButtonId = 1001;
+static constexpr int kSnapshotButtonId = 1002;
 
 Gdiplus::Bitmap* g_sortUpIcon = nullptr;
 Gdiplus::Bitmap* g_sortDownIcon = nullptr;
@@ -117,6 +127,9 @@ int g_sortColumn = kNoSortColumn;
 bool g_sortAscending = true;
 
 LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
+void UpdateActionButtons();
+void EndSelectedProcess(HWND owner);
+void SaveProcessSnapshot(HWND owner);
 
 void SetStatusText(const TCHAR* text)
 {
@@ -242,6 +255,191 @@ DWORD GetRowProcessId(int row)
     item.mask = LVIF_PARAM;
     item.iItem = row;
     return ListView_GetItem(hListView, &item) ? static_cast<DWORD>(item.lParam) : 0;
+}
+
+void UpdateActionButtons()
+{
+    const int selectedRow = ListView_GetNextItem(hListView, -1, LVNI_SELECTED);
+    if (hEndProcessButton)
+    {
+        EnableWindow(hEndProcessButton, selectedRow >= 0);
+    }
+}
+
+void EndSelectedProcess(HWND owner)
+{
+    const int row = ListView_GetNextItem(hListView, -1, LVNI_SELECTED);
+    if (row < 0)
+    {
+        return;
+    }
+
+    const DWORD processId = GetRowProcessId(row);
+    const auto process = g_processes.find(processId);
+    if (process == g_processes.end())
+    {
+        SetStatusText(_T("The selected process is no longer available."));
+        return;
+    }
+
+    std::basic_ostringstream<TCHAR> prompt;
+    prompt << _T("End ") << process->second.core.name
+        << _T(" (PID ") << processId
+        << _T(")? Unsaved data may be lost.");
+    if (MessageBox(owner, prompt.str().c_str(), _T("End process"),
+            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+    {
+        return;
+    }
+
+    DWORD error = ERROR_SUCCESS;
+    if (!g_core.terminateProcess(processId, &error))
+    {
+        SetStatusError(_T("Could not end process"), error);
+        return;
+    }
+    SetStatusText(_T("Termination request sent."));
+}
+
+std::basic_string<TCHAR> CsvField(const TCHAR* value)
+{
+    std::basic_string<TCHAR> field = _T("\"");
+    for (const TCHAR* character = value; *character; ++character)
+    {
+        if (*character == _T('"'))
+        {
+            field += _T("\"\"");
+        }
+        else
+        {
+            field += *character;
+        }
+    }
+    field += _T("\"");
+    return field;
+}
+
+bool WriteLogBytes(HANDLE file, const void* data, size_t byteCount)
+{
+    const BYTE* current = static_cast<const BYTE*>(data);
+    while (byteCount > 0)
+    {
+        const DWORD chunkSize = static_cast<DWORD>(
+            std::min<size_t>(byteCount, MAXDWORD));
+        DWORD written = 0;
+        if (!WriteFile(file, current, chunkSize, &written, nullptr) || written == 0)
+        {
+            if (GetLastError() == ERROR_SUCCESS)
+            {
+                SetLastError(ERROR_WRITE_FAULT);
+            }
+            return false;
+        }
+        current += written;
+        byteCount -= written;
+    }
+    return true;
+}
+
+void SaveProcessSnapshot(HWND owner)
+{
+    std::vector<TCHAR> filePath(32768, 0);
+    StringCchCopy(filePath.data(), filePath.size(), _T("process_snapshot.log"));
+
+    OPENFILENAME dialog{};
+    dialog.lStructSize = sizeof(dialog);
+    dialog.hwndOwner = owner;
+    dialog.lpstrFilter = _T("Log files (*.log)\0*.log\0Text files (*.txt)\0*.txt\0All files (*.*)\0*.*\0\0");
+    dialog.lpstrFile = filePath.data();
+    dialog.nMaxFile = static_cast<DWORD>(filePath.size());
+    dialog.lpstrDefExt = _T("log");
+    dialog.lpstrTitle = _T("Append process snapshot");
+    dialog.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (!GetSaveFileName(&dialog))
+    {
+        const DWORD dialogError = CommDlgExtendedError();
+        if (dialogError != 0)
+        {
+            SetStatusError(_T("Could not open snapshot file dialog"), dialogError);
+        }
+        return;
+    }
+
+    HANDLE file = CreateFile(
+        filePath.data(),
+        FILE_APPEND_DATA,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr,
+        OPEN_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+    {
+        SetStatusError(_T("Could not open snapshot log"), GetLastError());
+        return;
+    }
+
+    LARGE_INTEGER fileSize{};
+    if (!GetFileSizeEx(file, &fileSize))
+    {
+        const DWORD error = GetLastError();
+        CloseHandle(file);
+        SetStatusError(_T("Could not inspect snapshot log"), error);
+        return;
+    }
+    if (fileSize.QuadPart == 0)
+    {
+        const BYTE unicodeBom[] = { 0xFF, 0xFE };
+        if (!WriteLogBytes(file, unicodeBom, sizeof(unicodeBom)))
+        {
+            const DWORD error = GetLastError();
+            CloseHandle(file);
+            SetStatusError(_T("Could not write snapshot log"), error);
+            return;
+        }
+    }
+
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    TCHAR timestamp[32]{};
+    StringCchPrintf(timestamp, ARRAYSIZE(timestamp),
+        _T("%04u-%02u-%02u %02u:%02u:%02u"),
+        now.wYear, now.wMonth, now.wDay,
+        now.wHour, now.wMinute, now.wSecond);
+
+    std::basic_ostringstream<TCHAR> contents;
+    contents << _T("Snapshot,") << CsvField(timestamp) << _T("\r\n")
+        << _T("Process,PID,Memory,Threads,Parent PID,Lifetime\r\n");
+    const int count = ListView_GetItemCount(hListView);
+    for (int row = 0; row < count; ++row)
+    {
+        const DWORD processId = GetRowProcessId(row);
+        const auto process = g_processes.find(processId);
+        if (process == g_processes.end())
+        {
+            continue;
+        }
+
+        const ProcessInfo& info = process->second;
+        contents << CsvField(info.core.name) << _T(",")
+            << processId << _T(",")
+            << CsvField(info.memory.c_str()) << _T(",")
+            << info.core.threadCount << _T(",")
+            << info.core.parentProcessId << _T(",")
+            << CsvField(info.lifetime.c_str()) << _T("\r\n");
+    }
+
+    const std::basic_string<TCHAR> text = contents.str();
+    if (!WriteLogBytes(file, text.data(), text.size() * sizeof(TCHAR)))
+    {
+        const DWORD error = GetLastError();
+        CloseHandle(file);
+        SetStatusError(_T("Could not write snapshot log"), error);
+        return;
+    }
+
+    CloseHandle(file);
+    SetStatusText(_T("Snapshot appended to the selected log file."));
 }
 
 bool IsListSorted()
@@ -446,6 +644,7 @@ void RefreshProcessList()
     status << processes.size() << _T(" processes");
     const std::basic_string<TCHAR> text = status.str();
     SetStatusText(text.c_str());
+    UpdateActionButtons();
 }
 
 bool CreateProcessControls(HWND hWnd)
@@ -470,12 +669,37 @@ bool CreateProcessControls(HWND hWnd)
         _T("STATIC"),
         _T(""),
         WS_CHILD | WS_VISIBLE | SS_LEFT,
-        0, 0, 0, kStatusHeight,
+        0, 0, 0, kBottomBarHeight,
         hWnd,
         NULL,
         hInst,
         NULL);
     if (!hStatus)
+    {
+        return false;
+    }
+
+    hEndProcessButton = CreateWindowEx(
+        0,
+        _T("BUTTON"),
+        _T("End process"),
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+        0, 0, kEndButtonWidth, kButtonHeight,
+        hWnd,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kEndProcessButtonId)),
+        hInst,
+        NULL);
+    hSnapshotButton = CreateWindowEx(
+        0,
+        _T("BUTTON"),
+        _T("Save snapshot..."),
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+        0, 0, kSnapshotButtonWidth, kButtonHeight,
+        hWnd,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kSnapshotButtonId)),
+        hInst,
+        NULL);
+    if (!hEndProcessButton || !hSnapshotButton)
     {
         return false;
     }
@@ -532,6 +756,7 @@ bool CreateProcessControls(HWND hWnd)
     {
         SetStatusError(_T("Could not start refresh timer"), GetLastError());
     }
+    UpdateActionButtons();
     return true;
 }
 
@@ -671,15 +896,30 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
     {
         const int width = LOWORD(lParam);
         const int height = HIWORD(lParam);
-        const int listHeight = height > kStatusHeight ? height - kStatusHeight : 0;
+        const int listHeight = height > kBottomBarHeight ? height - kBottomBarHeight : 0;
         if (hListView)
         {
             MoveWindow(hListView, 0, 0, width, listHeight, TRUE);
             ResizeLastColumn();
         }
+        const int buttonY = listHeight + (kBottomBarHeight - kButtonHeight) / 2;
+        const int snapshotX = width - kWindowMargin - kSnapshotButtonWidth;
+        const int endButtonX = snapshotX - kButtonGap - kEndButtonWidth;
         if (hStatus)
         {
-            MoveWindow(hStatus, 8, listHeight, width - 8, kStatusHeight, TRUE);
+            MoveWindow(hStatus, kWindowMargin, listHeight,
+                std::max(0, endButtonX - kWindowMargin - kButtonGap),
+                kBottomBarHeight, TRUE);
+        }
+        if (hEndProcessButton)
+        {
+            MoveWindow(hEndProcessButton, endButtonX, buttonY,
+                kEndButtonWidth, kButtonHeight, TRUE);
+        }
+        if (hSnapshotButton)
+        {
+            MoveWindow(hSnapshotButton, snapshotX, buttonY,
+                kSnapshotButtonWidth, kButtonHeight, TRUE);
         }
         return 0;
     }
@@ -691,8 +931,29 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
             OnColumnClick(reinterpret_cast<const NMLISTVIEW*>(lParam)->iSubItem);
             return 0;
         }
+        if (notification->hwndFrom == hListView && notification->code == LVN_ITEMCHANGED)
+        {
+            UpdateActionButtons();
+            return 0;
+        }
         break;
     }
+    case WM_COMMAND:
+        if (HIWORD(wParam) == BN_CLICKED)
+        {
+            switch (LOWORD(wParam))
+            {
+            case kEndProcessButtonId:
+                EndSelectedProcess(hWnd);
+                return 0;
+            case kSnapshotButtonId:
+                SaveProcessSnapshot(hWnd);
+                return 0;
+            default:
+                break;
+            }
+        }
+        break;
     case WM_TIMER:
         if (wParam == kRefreshTimerId)
         {

@@ -37,6 +37,7 @@ void TmFormatMemory(ULONGLONG bytes, WCHAR* buffer, UINT bufferChars);
 void TmFormatLifetime(ULONGLONG totalSeconds, WCHAR* buffer, UINT bufferChars);
 
 int TmCompareProcesses(const TmProcess* left, const TmProcess* right, int column, BOOL ascending);
+BOOL TmTerminateProcess(DWORD processId, DWORD* error);
 
 #ifdef __cplusplus
 }
@@ -48,5 +49,6 @@ struct TaskCoreApi
     void (*formatMemory)(ULONGLONG, WCHAR*, UINT) = nullptr;
     void (*formatLifetime)(ULONGLONG, WCHAR*, UINT) = nullptr;
     int (*compareProcesses)(const TmProcess*, const TmProcess*, int, BOOL) = nullptr;
+    BOOL (*terminateProcess)(DWORD, DWORD*) = nullptr;
 };
 #endif

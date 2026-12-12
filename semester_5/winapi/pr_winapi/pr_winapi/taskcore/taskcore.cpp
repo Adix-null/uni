@@ -226,3 +226,39 @@ TM_EXPORT int TmCompareProcesses(const TmProcess* left, const TmProcess* right, 
     const int result = CompareAscending(*left, *right, column);
     return ascending ? result : -result;
 }
+
+TM_EXPORT BOOL TmTerminateProcess(DWORD processId, DWORD* error)
+{
+    if (error)
+    {
+        *error = ERROR_SUCCESS;
+    }
+
+    if (processId <= 4 || processId == GetCurrentProcessId())
+    {
+        if (error)
+        {
+            *error = ERROR_ACCESS_DENIED;
+        }
+        return FALSE;
+    }
+
+    HANDLE processHandle = OpenProcess(PROCESS_TERMINATE, FALSE, processId);
+    if (!processHandle)
+    {
+        if (error)
+        {
+            *error = GetLastError();
+        }
+        return FALSE;
+    }
+
+    const BOOL terminated = TerminateProcess(processHandle, 1);
+    const DWORD terminateError = terminated ? ERROR_SUCCESS : GetLastError();
+    CloseHandle(processHandle);
+    if (error)
+    {
+        *error = terminateError;
+    }
+    return terminated;
+}

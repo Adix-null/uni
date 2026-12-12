@@ -10,7 +10,7 @@ CORE_DEPS := pr_winapi\taskcore\taskcore.h
 
 CXXFLAGS := -std=c++20 -Wall -Wextra -O2 -DNDEBUG
 CPPFLAGS := -DUNICODE -D_UNICODE
-LDLIBS := -lcomctl32 -luxtheme -lgdiplus -lshlwapi -lshell32 -lole32 -lgdi32 -luser32 -lkernel32
+LDLIBS := -lcomctl32 -lcomdlg32 -luxtheme -lgdiplus -lshlwapi -lshell32 -lole32 -lgdi32 -luser32 -lkernel32
 CORE_LDLIBS := -lpsapi -lkernel32
 RC_SOURCE := pr_winapi\pr_winapi.rc
 RC_DEPS := pr_winapi\resource.h $(wildcard pr_winapi/image_resources/*)

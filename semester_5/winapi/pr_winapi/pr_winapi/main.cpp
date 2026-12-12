@@ -57,6 +57,7 @@ bool LoadTaskCore(HMODULE& module, TaskCoreApi& api, const char*& failedStep)
     RESOLVE_TASKCORE(formatMemory, "TmFormatMemory")
     RESOLVE_TASKCORE(formatLifetime, "TmFormatLifetime")
     RESOLVE_TASKCORE(compareProcesses, "TmCompareProcesses")
+    RESOLVE_TASKCORE(terminateProcess, "TmTerminateProcess")
 
 #undef RESOLVE_TASKCORE
     return true;
