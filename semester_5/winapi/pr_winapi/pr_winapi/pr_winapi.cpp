@@ -1,9 +1,9 @@
-// HelloWindowsDesktop.cpp
-// compile with: /D_UNICODE /DUNICODE /DWIN32 /D_WINDOWS /c
-
+#define NOMINMAX
 #include <windows.h>
 #include <tchar.h>
 #include <commctrl.h>
+#include <shellapi.h>
+#include <shlwapi.h>
 #include <strsafe.h>
 #include <tlhelp32.h>
 #include <psapi.h>
@@ -13,6 +13,9 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <gdiplus.h>
+
+#include "resource.h"
 #pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "psapi.lib")
 
@@ -43,10 +46,87 @@ static constexpr int kStatusHeight = 24;
 static constexpr int kLastColumnIndex = 5;
 static constexpr int kMinimumLastColumnWidth = 130;
 static constexpr int kNoSortColumn = -1;
-static constexpr int kSortArrowWidth = 9;
-static constexpr int kSortArrowHeight = 5;
-static constexpr int kSortArrowMargin = 10;
+static constexpr int kSortIconSize = 12;
+static constexpr int kSortArrowMargin = 8;
 static constexpr UINT_PTR kHeaderSubclassId = 1;
+
+Gdiplus::Bitmap* g_sortUpIcon = nullptr;
+Gdiplus::Bitmap* g_sortDownIcon = nullptr;
+Gdiplus::Bitmap* g_sortNoneIcon = nullptr;
+HIMAGELIST g_processIcons = NULL;
+std::unordered_map<std::basic_string<TCHAR>, int> g_iconIndexByPath;
+
+Gdiplus::Bitmap* LoadPngResource(int resourceId)
+{
+    HRSRC resource = FindResource(hInst, MAKEINTRESOURCE(resourceId), RT_RCDATA);
+    if (!resource)
+    {
+        return nullptr;
+    }
+    HGLOBAL loaded = LoadResource(hInst, resource);
+    const void* data = loaded ? LockResource(loaded) : nullptr;
+    if (!data)
+    {
+        return nullptr;
+    }
+
+    IStream* stream = SHCreateMemStream(
+        static_cast<const BYTE*>(data), SizeofResource(hInst, resource));
+    if (!stream)
+    {
+        return nullptr;
+    }
+    Gdiplus::Bitmap* bitmap = Gdiplus::Bitmap::FromStream(stream);
+    stream->Release();
+    if (bitmap && bitmap->GetLastStatus() != Gdiplus::Ok)
+    {
+        delete bitmap;
+        return nullptr;
+    }
+    return bitmap;
+}
+
+int GetProcessIconIndex(DWORD processId)
+{
+    if (!g_processIcons)
+    {
+        return I_IMAGENONE;
+    }
+
+    HANDLE processHandle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
+    if (!processHandle)
+    {
+        return I_IMAGENONE;
+    }
+    TCHAR path[MAX_PATH * 2]{};
+    DWORD length = ARRAYSIZE(path);
+    const BOOL gotPath = QueryFullProcessImageName(processHandle, 0, path, &length);
+    CloseHandle(processHandle);
+    if (!gotPath)
+    {
+        return I_IMAGENONE;
+    }
+
+    const auto cached = g_iconIndexByPath.find(path);
+    if (cached != g_iconIndexByPath.end())
+    {
+        return cached->second;
+    }
+
+    int index = I_IMAGENONE;
+    SHFILEINFO info{};
+    if (SHGetFileInfo(path, 0, &info, sizeof(info), SHGFI_ICON | SHGFI_SMALLICON) && info.hIcon)
+    {
+        const int added = ImageList_AddIcon(g_processIcons, info.hIcon);
+        if (added != -1)
+        {
+            index = added;
+        }
+        DestroyIcon(info.hIcon);
+    }
+    g_iconIndexByPath.emplace(path, index);
+    return index;
+}
 
 std::unordered_map<DWORD, ProcessInfo> g_processes;
 ULONGLONG g_nextSequence = 0;
@@ -330,33 +410,42 @@ void SortProcessRows(bool force)
 
 void DrawSortArrow(HWND header)
 {
-    RECT item{};
-    if (g_sortColumn == kNoSortColumn || !Header_GetItemRect(header, g_sortColumn, &item))
-    {
-        return;
-    }
-
     HDC hdc = GetDC(header);
     if (!hdc)
     {
         return;
     }
 
-    IntersectClipRect(hdc, item.left, item.top, item.right, item.bottom);
-    const int right = item.right - kSortArrowMargin;
-    const int left = right - kSortArrowWidth;
-    const int center = (left + right) / 2;
-    const int middle = (item.top + item.bottom) / 2;
-    const int top = middle - kSortArrowHeight / 2;
-    const int bottom = top + kSortArrowHeight;
-    const POINT up[] = { { center, top }, { left, bottom }, { right, bottom } };
-    const POINT down[] = { { left, top }, { right, top }, { center, bottom } };
+    Gdiplus::Graphics graphics(hdc);
+    graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+    const int count = Header_GetItemCount(header);
+    for (int column = 0; column < count; ++column)
+    {
+        RECT item{};
+        if (!Header_GetItemRect(header, column, &item))
+        {
+            continue;
+        }
 
-    HGDIOBJ oldBrush = SelectObject(hdc, GetStockObject(DKGRAY_BRUSH));
-    HGDIOBJ oldPen = SelectObject(hdc, GetStockObject(NULL_PEN));
-    Polygon(hdc, g_sortAscending ? up : down, 3);
-    SelectObject(hdc, oldPen);
-    SelectObject(hdc, oldBrush);
+        Gdiplus::Bitmap* icon = g_sortNoneIcon;
+        if (column == g_sortColumn)
+        {
+            icon = g_sortAscending ? g_sortUpIcon : g_sortDownIcon;
+        }
+        if (!icon || item.right - item.left < kSortIconSize + 2 * kSortArrowMargin)
+        {
+            continue;
+        }
+
+        graphics.SetClip(Gdiplus::Rect(
+            item.left, item.top, item.right - item.left, item.bottom - item.top));
+        graphics.DrawImage(
+            icon,
+            static_cast<INT>(item.right - kSortArrowMargin - kSortIconSize),
+            static_cast<INT>((item.top + item.bottom - kSortIconSize) / 2),
+            kSortIconSize,
+            kSortIconSize);
+    }
     ReleaseDC(header, hdc);
 }
 
@@ -479,10 +568,11 @@ void RefreshProcessList()
         else
         {
             LVITEM item{};
-            item.mask = LVIF_TEXT | LVIF_PARAM;
+            item.mask = LVIF_TEXT | LVIF_PARAM | LVIF_IMAGE;
             item.iItem = ListView_GetItemCount(hListView);
             item.pszText = const_cast<TCHAR*>(process.name.c_str());
             item.lParam = static_cast<LPARAM>(process.processId);
+            item.iImage = GetProcessIconIndex(process.processId);
             row = ListView_InsertItem(hListView, &item);
             if (row == -1)
             {
@@ -555,6 +645,14 @@ bool CreateProcessControls(HWND hWnd)
         hListView,
         LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
 
+    g_processIcons = ImageList_Create(
+        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON),
+        ILC_COLOR32 | ILC_MASK, 64, 64);
+    if (g_processIcons)
+    {
+        ListView_SetImageList(hListView, g_processIcons, LVSIL_SMALL);
+    }
+
     TCHAR processColumn[] = _T("Process");
     TCHAR processIdColumn[] = _T("PID");
     TCHAR memoryColumn[] = _T("Memory Usage");
@@ -600,8 +698,8 @@ bool CreateProcessControls(HWND hWnd)
 
 int WINAPI WinMain(
     _In_ HINSTANCE hInstance,
-    _In_opt_ HINSTANCE hPrevInstance,
-    _In_ LPSTR     lpCmdLine,
+    _In_opt_ HINSTANCE /*hPrevInstance*/,
+    _In_ LPSTR     /*lpCmdLine*/,
     _In_ int       nCmdShow
 )
 {
@@ -613,12 +711,14 @@ int WINAPI WinMain(
     wcex.cbClsExtra = 0;
     wcex.cbWndExtra = 0;
     wcex.hInstance = hInstance;
-    wcex.hIcon = LoadIcon(wcex.hInstance, IDI_APPLICATION);
+    wcex.hIcon = LoadIcon(hInstance, MAKEINTRESOURCE(IDI_APP_ICON));
     wcex.hCursor = LoadCursor(NULL, IDC_ARROW);
     wcex.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
     wcex.lpszMenuName = NULL;
     wcex.lpszClassName = szWindowClass;
-    wcex.hIconSm = LoadIcon(wcex.hInstance, IDI_APPLICATION);
+    wcex.hIconSm = static_cast<HICON>(LoadImage(
+        hInstance, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
+        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0));
 
     if (!RegisterClassEx(&wcex))
     {
@@ -633,6 +733,14 @@ int WINAPI WinMain(
     // Store instance handle in our global variable
     hInst = hInstance;
 
+    Gdiplus::GdiplusStartupInput gdiplusInput;
+    ULONG_PTR gdiplusToken = 0;
+    if (Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusInput, nullptr) == Gdiplus::Ok)
+    {
+        g_sortUpIcon = LoadPngResource(IDR_SORT_UP_PNG);
+        g_sortDownIcon = LoadPngResource(IDR_SORT_DOWN_PNG);
+        g_sortNoneIcon = LoadPngResource(IDR_SORT_NONE_PNG);
+    }
     INITCOMMONCONTROLSEX icex;
     icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
     icex.dwICC = ICC_LISTVIEW_CLASSES;
@@ -694,6 +802,13 @@ int WINAPI WinMain(
         DispatchMessage(&msg);
     }
 
+    delete g_sortUpIcon;
+    delete g_sortDownIcon;
+    delete g_sortNoneIcon;
+    if (gdiplusToken)
+    {
+        Gdiplus::GdiplusShutdown(gdiplusToken);
+    }
     return (int)msg.wParam;
 }
 

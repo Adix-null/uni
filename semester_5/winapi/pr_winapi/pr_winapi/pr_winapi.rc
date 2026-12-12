@@ -1,0 +1,7 @@
+#include "resource.h"
+
+IDI_APP_ICON ICON "image_resources/app_icon.ico"
+
+IDR_SORT_UP_PNG RCDATA "image_resources/up_arrow.png"
+IDR_SORT_DOWN_PNG RCDATA "image_resources/down_arrow.png"
+IDR_SORT_NONE_PNG RCDATA "image_resources/bar.png"
