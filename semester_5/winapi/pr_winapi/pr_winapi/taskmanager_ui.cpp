@@ -1,3 +1,4 @@
+// Window, controls, and process-list presentation.
 #define NOMINMAX
 #include <windows.h>
 #include <tchar.h>
@@ -5,10 +6,7 @@
 #include <shellapi.h>
 #include <shlwapi.h>
 #include <strsafe.h>
-#include <tlhelp32.h>
-#include <psapi.h>
 #include <algorithm>
-#include <iomanip>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -16,19 +14,13 @@
 #include <gdiplus.h>
 
 #include "resource.h"
+#include "taskmanager_ui.h"
 
 struct ProcessInfo
 {
-    DWORD processId;
-    DWORD parentProcessId;
-    DWORD threadCount;
-    std::basic_string<TCHAR> name;
+    TmProcess core;
     std::basic_string<TCHAR> memory;
     std::basic_string<TCHAR> lifetime;
-    SIZE_T memoryBytes = 0;
-    ULONGLONG lifetimeSeconds = 0;
-    bool hasMemory = false;
-    bool hasLifetime = false;
     ULONGLONG sequence = 0;
 };
 
@@ -37,6 +29,7 @@ static TCHAR szTitle[] = _T("Task Manager - Processes");
 HINSTANCE hInst;
 HWND hListView = NULL;
 HWND hStatus = NULL;
+TaskCoreApi g_core;
 
 static constexpr UINT_PTR kRefreshTimerId = 1;
 static constexpr UINT kRefreshIntervalMs = 1000;
@@ -91,16 +84,8 @@ int GetProcessIconIndex(DWORD processId)
         return I_IMAGENONE;
     }
 
-    HANDLE processHandle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
-    if (!processHandle)
-    {
-        return I_IMAGENONE;
-    }
     TCHAR path[MAX_PATH * 2]{};
-    DWORD length = ARRAYSIZE(path);
-    const BOOL gotPath = QueryFullProcessImageName(processHandle, 0, path, &length);
-    CloseHandle(processHandle);
-    if (!gotPath)
+    if (!g_core.getProcessImagePath(processId, path, ARRAYSIZE(path)))
     {
         return I_IMAGENONE;
     }
@@ -163,97 +148,18 @@ std::basic_string<TCHAR> FormatNumber(DWORD value)
     return text.str();
 }
 
-std::basic_string<TCHAR> FormatMemory(SIZE_T bytes)
+std::basic_string<TCHAR> FormatMemory(ULONGLONG bytes)
 {
-    std::basic_ostringstream<TCHAR> text;
-    text << std::fixed << std::setprecision(1)
-        << static_cast<double>(bytes) / (1024.0 * 1024.0) << _T(" MB");
-    return text.str();
-}
-
-bool CalculateLifetimeSeconds(
-    const FILETIME& creationTime,
-    const FILETIME& currentTime,
-    ULONGLONG& totalSeconds)
-{
-    ULARGE_INTEGER creation{};
-    creation.LowPart = creationTime.dwLowDateTime;
-    creation.HighPart = creationTime.dwHighDateTime;
-
-    ULARGE_INTEGER current{};
-    current.LowPart = currentTime.dwLowDateTime;
-    current.HighPart = currentTime.dwHighDateTime;
-    if (current.QuadPart < creation.QuadPart)
-    {
-        return false;
-    }
-
-    totalSeconds = (current.QuadPart - creation.QuadPart) / 10000000ULL;
-    return true;
+    TCHAR text[64]{};
+    g_core.formatMemory(bytes, text, ARRAYSIZE(text));
+    return text;
 }
 
 std::basic_string<TCHAR> FormatLifetime(ULONGLONG totalSeconds)
 {
-    const ULONGLONG days = totalSeconds / 86400;
-    const ULONGLONG hours = (totalSeconds / 3600) % 24;
-    const ULONGLONG minutes = (totalSeconds / 60) % 60;
-    const ULONGLONG seconds = totalSeconds % 60;
-
-    std::basic_ostringstream<TCHAR> text;
-    if (days > 0)
-    {
-        text << days << _T("d ");
-    }
-    text << std::setfill(static_cast<TCHAR>('0'))
-        << std::setw(2) << hours << _T(":")
-        << std::setw(2) << minutes << _T(":")
-        << std::setw(2) << seconds;
-    return text.str();
-}
-
-void ReadProcessMetrics(ProcessInfo& process, const FILETIME& currentTime)
-{
-    HANDLE processHandle = OpenProcess(
-        PROCESS_QUERY_INFORMATION | PROCESS_VM_READ,
-        FALSE,
-        process.processId);
-    if (!processHandle)
-    {
-        return;
-    }
-
-    PROCESS_MEMORY_COUNTERS_EX memoryCounters{};
-    memoryCounters.cb = static_cast<DWORD>(sizeof(memoryCounters));
-    if (GetProcessMemoryInfo(
-            processHandle,
-            reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memoryCounters),
-            static_cast<DWORD>(sizeof(memoryCounters))))
-    {
-        process.memory = FormatMemory(memoryCounters.WorkingSetSize);
-        process.memoryBytes = memoryCounters.WorkingSetSize;
-        process.hasMemory = true;
-    }
-
-    FILETIME creationTime{};
-    FILETIME exitTime{};
-    FILETIME kernelTime{};
-    FILETIME userTime{};
-    if (GetProcessTimes(
-            processHandle,
-            &creationTime,
-            &exitTime,
-            &kernelTime,
-            &userTime))
-    {
-        ULONGLONG seconds = 0;
-        if (CalculateLifetimeSeconds(creationTime, currentTime, seconds))
-        {
-            process.lifetime = FormatLifetime(seconds);
-            process.lifetimeSeconds = seconds;
-            process.hasLifetime = true;
-        }
-    }
-    CloseHandle(processHandle);
+    TCHAR text[64]{};
+    g_core.formatLifetime(totalSeconds, text, ARRAYSIZE(text));
+    return text;
 }
 
 void SetListViewCellIfChanged(int row, int column, const std::basic_string<TCHAR>& value)
@@ -300,62 +206,15 @@ int CompareValues(T left, T right)
     return left < right ? -1 : (left > right ? 1 : 0);
 }
 
-bool IsSortValueAvailable(const ProcessInfo& process, int column)
-{
-    switch (column)
-    {
-    case 2:
-        return process.hasMemory;
-    case 5:
-        return process.hasLifetime;
-    default:
-        return true;
-    }
-}
-
-int CompareAscending(const ProcessInfo& left, const ProcessInfo& right, int column)
-{
-    switch (column)
-    {
-    case 0:
-    {
-        const int result = _tcsicmp(left.name.c_str(), right.name.c_str());
-        return CompareValues(result, 0);
-    }
-    case 1:
-        return CompareValues(left.processId, right.processId);
-    case 2:
-        return CompareValues(left.memoryBytes, right.memoryBytes);
-    case 3:
-        return CompareValues(left.threadCount, right.threadCount);
-    case 4:
-        return CompareValues(left.parentProcessId, right.parentProcessId);
-    case 5:
-        return CompareValues(left.lifetimeSeconds, right.lifetimeSeconds);
-    default:
-        return 0;
-    }
-}
-
-// N/A values stay last for both directions; ties and "no sort" use first-seen order.
 int CompareProcesses(const ProcessInfo& left, const ProcessInfo& right)
 {
     if (g_sortColumn != kNoSortColumn)
     {
-        const bool leftAvailable = IsSortValueAvailable(left, g_sortColumn);
-        const bool rightAvailable = IsSortValueAvailable(right, g_sortColumn);
-        if (leftAvailable != rightAvailable)
+        const int result = g_core.compareProcesses(
+            &left.core, &right.core, g_sortColumn, g_sortAscending);
+        if (result != 0)
         {
-            return leftAvailable ? -1 : 1;
-        }
-
-        if (leftAvailable)
-        {
-            const int result = CompareAscending(left, right, g_sortColumn);
-            if (result != 0)
-            {
-                return g_sortAscending ? result : -result;
-            }
+            return result;
         }
     }
     return CompareValues(left.sequence, right.sequence);
@@ -486,59 +345,40 @@ void OnColumnClick(int column)
 
 void RefreshProcessList()
 {
-    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot == INVALID_HANDLE_VALUE)
+    std::vector<TmProcess> found(256);
+    DWORD error = ERROR_SUCCESS;
+    UINT count = g_core.enumerateProcesses(found.data(), static_cast<UINT>(found.size()), &error);
+    if (count > found.size())
     {
-        SetStatusError(_T("Could not take process snapshot"), GetLastError());
-        return;
+        found.resize(count + 32);
+        count = g_core.enumerateProcesses(found.data(), static_cast<UINT>(found.size()), &error);
     }
-
-    PROCESSENTRY32 processEntry{};
-    processEntry.dwSize = sizeof(processEntry);
-    if (!Process32First(snapshot, &processEntry))
+    if (error != ERROR_SUCCESS)
     {
-        const DWORD error = GetLastError();
-        CloseHandle(snapshot);
         SetStatusError(_T("Could not read process snapshot"), error);
         return;
     }
+    found.resize(std::min<size_t>(count, found.size()));
 
     std::vector<ProcessInfo> processes;
-    do
+    processes.reserve(found.size());
+    for (const TmProcess& entry : found)
     {
-        processes.push_back({
-            processEntry.th32ProcessID,
-            processEntry.th32ParentProcessID,
-            processEntry.cntThreads,
-            processEntry.szExeFile,
-            _T("N/A"),
-            _T("N/A")
-        });
-    } while (Process32Next(snapshot, &processEntry));
-
-    const DWORD error = GetLastError();
-    CloseHandle(snapshot);
-    if (error != ERROR_NO_MORE_FILES)
-    {
-        SetStatusError(_T("Could not finish reading process snapshot"), error);
-        return;
-    }
-
-    FILETIME currentTime{};
-    GetSystemTimeAsFileTime(&currentTime);
-    for (ProcessInfo& process : processes)
-    {
-        ReadProcessMetrics(process, currentTime);
-        const auto previous = g_processes.find(process.processId);
+        ProcessInfo process;
+        process.core = entry;
+        process.memory = entry.hasMemory ? FormatMemory(entry.memoryBytes) : _T("N/A");
+        process.lifetime = entry.hasLifetime ? FormatLifetime(entry.lifetimeSeconds) : _T("N/A");
+        const auto previous = g_processes.find(entry.processId);
         process.sequence = previous != g_processes.end()
             ? previous->second.sequence
             : g_nextSequence++;
+        processes.push_back(std::move(process));
     }
 
     g_processes.clear();
     for (const ProcessInfo& process : processes)
     {
-        g_processes.emplace(process.processId, process);
+        g_processes.emplace(process.core.processId, process);
     }
 
     std::unordered_map<DWORD, int> existingRows;
@@ -556,8 +396,9 @@ void RefreshProcessList()
 
     for (const ProcessInfo& process : processes)
     {
+        const TmProcess& core = process.core;
         int row;
-        const auto existing = existingRows.find(process.processId);
+        const auto existing = existingRows.find(core.processId);
         if (existing != existingRows.end())
         {
             row = existing->second;
@@ -568,9 +409,9 @@ void RefreshProcessList()
             LVITEM item{};
             item.mask = LVIF_TEXT | LVIF_PARAM | LVIF_IMAGE;
             item.iItem = ListView_GetItemCount(hListView);
-            item.pszText = const_cast<TCHAR*>(process.name.c_str());
-            item.lParam = static_cast<LPARAM>(process.processId);
-            item.iImage = GetProcessIconIndex(process.processId);
+            item.pszText = const_cast<TCHAR*>(core.name);
+            item.lParam = static_cast<LPARAM>(core.processId);
+            item.iImage = GetProcessIconIndex(core.processId);
             row = ListView_InsertItem(hListView, &item);
             if (row == -1)
             {
@@ -579,11 +420,11 @@ void RefreshProcessList()
             }
         }
 
-        SetListViewCellIfChanged(row, 0, process.name);
-        SetListViewCellIfChanged(row, 1, FormatNumber(process.processId));
+        SetListViewCellIfChanged(row, 0, core.name);
+        SetListViewCellIfChanged(row, 1, FormatNumber(core.processId));
         SetListViewCellIfChanged(row, 2, process.memory);
-        SetListViewCellIfChanged(row, 3, FormatNumber(process.threadCount));
-        SetListViewCellIfChanged(row, 4, FormatNumber(process.parentProcessId));
+        SetListViewCellIfChanged(row, 3, FormatNumber(core.threadCount));
+        SetListViewCellIfChanged(row, 4, FormatNumber(core.parentProcessId));
         SetListViewCellIfChanged(row, 5, process.lifetime);
     }
 
@@ -694,13 +535,39 @@ bool CreateProcessControls(HWND hWnd)
     return true;
 }
 
-int WINAPI WinMain(
-    _In_ HINSTANCE hInstance,
-    _In_opt_ HINSTANCE /*hPrevInstance*/,
-    _In_ LPSTR     /*lpCmdLine*/,
-    _In_ int       nCmdShow
-)
+int RunTaskManagerUI(HINSTANCE hInstance, int nCmdShow, const TaskCoreApi& taskCore)
 {
+    hInst = hInstance;
+    g_core = taskCore;
+
+    Gdiplus::GdiplusStartupInput gdiplusInput;
+    ULONG_PTR gdiplusToken = 0;
+    if (Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusInput, nullptr) == Gdiplus::Ok)
+    {
+        g_sortUpIcon = LoadPngResource(IDR_SORT_UP_PNG);
+        g_sortDownIcon = LoadPngResource(IDR_SORT_DOWN_PNG);
+        g_sortNoneIcon = LoadPngResource(IDR_SORT_NONE_PNG);
+    }
+
+    INITCOMMONCONTROLSEX icex{};
+    icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
+    icex.dwICC = ICC_LISTVIEW_CLASSES;
+    if (!InitCommonControlsEx(&icex))
+    {
+        MessageBox(NULL,
+            _T("Could not initialize the ListView control."),
+            _T("Task Manager"),
+            MB_OK | MB_ICONERROR);
+        delete g_sortUpIcon;
+        delete g_sortDownIcon;
+        delete g_sortNoneIcon;
+        if (gdiplusToken)
+        {
+            Gdiplus::GdiplusShutdown(gdiplusToken);
+        }
+        return 1;
+    }
+
     WNDCLASSEX wcex;
 
     wcex.cbSize = sizeof(WNDCLASSEX);
@@ -725,29 +592,6 @@ int WINAPI WinMain(
             _T("Windows Desktop App"),
             MB_OK | MB_ICONERROR);
 
-        return 1;
-    }
-
-    // Store instance handle in our global variable
-    hInst = hInstance;
-
-    Gdiplus::GdiplusStartupInput gdiplusInput;
-    ULONG_PTR gdiplusToken = 0;
-    if (Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusInput, nullptr) == Gdiplus::Ok)
-    {
-        g_sortUpIcon = LoadPngResource(IDR_SORT_UP_PNG);
-        g_sortDownIcon = LoadPngResource(IDR_SORT_DOWN_PNG);
-        g_sortNoneIcon = LoadPngResource(IDR_SORT_NONE_PNG);
-    }
-    INITCOMMONCONTROLSEX icex;
-    icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
-    icex.dwICC = ICC_LISTVIEW_CLASSES;
-    if (!InitCommonControlsEx(&icex))
-    {
-        MessageBox(NULL,
-            _T("Could not initialize the ListView control."),
-            _T("Task Manager"),
-            MB_OK | MB_ICONERROR);
         return 1;
     }
 
@@ -782,6 +626,13 @@ int WINAPI WinMain(
             _T("Windows Desktop Guided Tour"),
             MB_OK | MB_ICONERROR);
 
+        delete g_sortUpIcon;
+        delete g_sortDownIcon;
+        delete g_sortNoneIcon;
+        if (gdiplusToken)
+        {
+            Gdiplus::GdiplusShutdown(gdiplusToken);
+        }
         return 1;
     }
 

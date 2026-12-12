@@ -1,7 +1,0 @@
-<Solution>
-  <Configurations>
-    <Platform Name="x64" />
-    <Platform Name="x86" />
-  </Configurations>
-  <Project Path="pr_winapi/pr_winapi.vcxproj" Id="f8efe378-ed83-45cb-b5ba-c78814ad9f6c" />
-</Solution>
