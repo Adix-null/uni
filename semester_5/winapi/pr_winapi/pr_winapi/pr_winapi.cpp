@@ -16,8 +16,6 @@
 #include <gdiplus.h>
 
 #include "resource.h"
-#pragma comment(lib, "comctl32.lib")
-#pragma comment(lib, "psapi.lib")
 
 struct ProcessInfo
 {
