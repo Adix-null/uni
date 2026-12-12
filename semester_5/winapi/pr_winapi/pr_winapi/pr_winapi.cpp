@@ -24,6 +24,11 @@ struct ProcessInfo
     std::basic_string<TCHAR> name;
     std::basic_string<TCHAR> memory;
     std::basic_string<TCHAR> lifetime;
+    SIZE_T memoryBytes = 0;
+    ULONGLONG lifetimeSeconds = 0;
+    bool hasMemory = false;
+    bool hasLifetime = false;
+    ULONGLONG sequence = 0;
 };
 
 static TCHAR szWindowClass[] = _T("DesktopApp");
@@ -37,6 +42,16 @@ static constexpr UINT kRefreshIntervalMs = 1000;
 static constexpr int kStatusHeight = 24;
 static constexpr int kLastColumnIndex = 5;
 static constexpr int kMinimumLastColumnWidth = 130;
+static constexpr int kNoSortColumn = -1;
+static constexpr int kSortArrowWidth = 9;
+static constexpr int kSortArrowHeight = 5;
+static constexpr int kSortArrowMargin = 10;
+static constexpr UINT_PTR kHeaderSubclassId = 1;
+
+std::unordered_map<DWORD, ProcessInfo> g_processes;
+ULONGLONG g_nextSequence = 0;
+int g_sortColumn = kNoSortColumn;
+bool g_sortAscending = true;
 
 LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
 
@@ -78,7 +93,10 @@ std::basic_string<TCHAR> FormatMemory(SIZE_T bytes)
     return text.str();
 }
 
-std::basic_string<TCHAR> FormatLifetime(const FILETIME& creationTime, const FILETIME& currentTime)
+bool CalculateLifetimeSeconds(
+    const FILETIME& creationTime,
+    const FILETIME& currentTime,
+    ULONGLONG& totalSeconds)
 {
     ULARGE_INTEGER creation{};
     creation.LowPart = creationTime.dwLowDateTime;
@@ -89,10 +107,15 @@ std::basic_string<TCHAR> FormatLifetime(const FILETIME& creationTime, const FILE
     current.HighPart = currentTime.dwHighDateTime;
     if (current.QuadPart < creation.QuadPart)
     {
-        return _T("N/A");
+        return false;
     }
 
-    const ULONGLONG totalSeconds = (current.QuadPart - creation.QuadPart) / 10000000ULL;
+    totalSeconds = (current.QuadPart - creation.QuadPart) / 10000000ULL;
+    return true;
+}
+
+std::basic_string<TCHAR> FormatLifetime(ULONGLONG totalSeconds)
+{
     const ULONGLONG days = totalSeconds / 86400;
     const ULONGLONG hours = (totalSeconds / 3600) % 24;
     const ULONGLONG minutes = (totalSeconds / 60) % 60;
@@ -129,6 +152,8 @@ void ReadProcessMetrics(ProcessInfo& process, const FILETIME& currentTime)
             static_cast<DWORD>(sizeof(memoryCounters))))
     {
         process.memory = FormatMemory(memoryCounters.WorkingSetSize);
+        process.memoryBytes = memoryCounters.WorkingSetSize;
+        process.hasMemory = true;
     }
 
     FILETIME creationTime{};
@@ -142,7 +167,13 @@ void ReadProcessMetrics(ProcessInfo& process, const FILETIME& currentTime)
             &kernelTime,
             &userTime))
     {
-        process.lifetime = FormatLifetime(creationTime, currentTime);
+        ULONGLONG seconds = 0;
+        if (CalculateLifetimeSeconds(creationTime, currentTime, seconds))
+        {
+            process.lifetime = FormatLifetime(seconds);
+            process.lifetimeSeconds = seconds;
+            process.hasLifetime = true;
+        }
     }
     CloseHandle(processHandle);
 }
@@ -183,6 +214,187 @@ void ResizeLastColumn()
     {
         ListView_SetColumnWidth(hListView, kLastColumnIndex, width);
     }
+}
+
+template <typename T>
+int CompareValues(T left, T right)
+{
+    return left < right ? -1 : (left > right ? 1 : 0);
+}
+
+bool IsSortValueAvailable(const ProcessInfo& process, int column)
+{
+    switch (column)
+    {
+    case 2:
+        return process.hasMemory;
+    case 5:
+        return process.hasLifetime;
+    default:
+        return true;
+    }
+}
+
+int CompareAscending(const ProcessInfo& left, const ProcessInfo& right, int column)
+{
+    switch (column)
+    {
+    case 0:
+    {
+        const int result = _tcsicmp(left.name.c_str(), right.name.c_str());
+        return CompareValues(result, 0);
+    }
+    case 1:
+        return CompareValues(left.processId, right.processId);
+    case 2:
+        return CompareValues(left.memoryBytes, right.memoryBytes);
+    case 3:
+        return CompareValues(left.threadCount, right.threadCount);
+    case 4:
+        return CompareValues(left.parentProcessId, right.parentProcessId);
+    case 5:
+        return CompareValues(left.lifetimeSeconds, right.lifetimeSeconds);
+    default:
+        return 0;
+    }
+}
+
+// N/A values stay last for both directions; ties and "no sort" use first-seen order.
+int CompareProcesses(const ProcessInfo& left, const ProcessInfo& right)
+{
+    if (g_sortColumn != kNoSortColumn)
+    {
+        const bool leftAvailable = IsSortValueAvailable(left, g_sortColumn);
+        const bool rightAvailable = IsSortValueAvailable(right, g_sortColumn);
+        if (leftAvailable != rightAvailable)
+        {
+            return leftAvailable ? -1 : 1;
+        }
+
+        if (leftAvailable)
+        {
+            const int result = CompareAscending(left, right, g_sortColumn);
+            if (result != 0)
+            {
+                return g_sortAscending ? result : -result;
+            }
+        }
+    }
+    return CompareValues(left.sequence, right.sequence);
+}
+
+int CompareProcessIds(DWORD leftId, DWORD rightId)
+{
+    const auto left = g_processes.find(leftId);
+    const auto right = g_processes.find(rightId);
+    if (left == g_processes.end() || right == g_processes.end())
+    {
+        return 0;
+    }
+    return CompareProcesses(left->second, right->second);
+}
+
+int CALLBACK CompareListViewRows(LPARAM left, LPARAM right, LPARAM)
+{
+    return CompareProcessIds(static_cast<DWORD>(left), static_cast<DWORD>(right));
+}
+
+DWORD GetRowProcessId(int row)
+{
+    LVITEM item{};
+    item.mask = LVIF_PARAM;
+    item.iItem = row;
+    return ListView_GetItem(hListView, &item) ? static_cast<DWORD>(item.lParam) : 0;
+}
+
+bool IsListSorted()
+{
+    const int count = ListView_GetItemCount(hListView);
+    for (int row = 0; row + 1 < count; ++row)
+    {
+        if (CompareProcessIds(GetRowProcessId(row), GetRowProcessId(row + 1)) > 0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void SortProcessRows(bool force)
+{
+    if (force || !IsListSorted())
+    {
+        ListView_SortItems(hListView, CompareListViewRows, 0);
+    }
+}
+
+void DrawSortArrow(HWND header)
+{
+    RECT item{};
+    if (g_sortColumn == kNoSortColumn || !Header_GetItemRect(header, g_sortColumn, &item))
+    {
+        return;
+    }
+
+    HDC hdc = GetDC(header);
+    if (!hdc)
+    {
+        return;
+    }
+
+    IntersectClipRect(hdc, item.left, item.top, item.right, item.bottom);
+    const int right = item.right - kSortArrowMargin;
+    const int left = right - kSortArrowWidth;
+    const int center = (left + right) / 2;
+    const int middle = (item.top + item.bottom) / 2;
+    const int top = middle - kSortArrowHeight / 2;
+    const int bottom = top + kSortArrowHeight;
+    const POINT up[] = { { center, top }, { left, bottom }, { right, bottom } };
+    const POINT down[] = { { left, top }, { right, top }, { center, bottom } };
+
+    HGDIOBJ oldBrush = SelectObject(hdc, GetStockObject(DKGRAY_BRUSH));
+    HGDIOBJ oldPen = SelectObject(hdc, GetStockObject(NULL_PEN));
+    Polygon(hdc, g_sortAscending ? up : down, 3);
+    SelectObject(hdc, oldPen);
+    SelectObject(hdc, oldBrush);
+    ReleaseDC(header, hdc);
+}
+
+LRESULT CALLBACK HeaderSubclassProc(
+    HWND header,
+    UINT message,
+    WPARAM wParam,
+    LPARAM lParam,
+    UINT_PTR,
+    DWORD_PTR)
+{
+    const LRESULT result = DefSubclassProc(header, message, wParam, lParam);
+    if (message == WM_PAINT)
+    {
+        DrawSortArrow(header);
+    }
+    return result;
+}
+
+void OnColumnClick(int column)
+{
+    if (g_sortColumn != column)
+    {
+        g_sortColumn = column;
+        g_sortAscending = true;
+    }
+    else if (g_sortAscending)
+    {
+        g_sortAscending = false;
+    }
+    else
+    {
+        g_sortColumn = kNoSortColumn;
+        g_sortAscending = true;
+    }
+
+    SortProcessRows(true);
+    InvalidateRect(ListView_GetHeader(hListView), NULL, FALSE);
 }
 
 void RefreshProcessList()
@@ -230,6 +442,16 @@ void RefreshProcessList()
     for (ProcessInfo& process : processes)
     {
         ReadProcessMetrics(process, currentTime);
+        const auto previous = g_processes.find(process.processId);
+        process.sequence = previous != g_processes.end()
+            ? previous->second.sequence
+            : g_nextSequence++;
+    }
+
+    g_processes.clear();
+    for (const ProcessInfo& process : processes)
+    {
+        g_processes.emplace(process.processId, process);
     }
 
     std::unordered_map<DWORD, int> existingRows;
@@ -288,6 +510,8 @@ void RefreshProcessList()
     {
         ListView_DeleteItem(hListView, row);
     }
+
+    SortProcessRows(false);
 
     std::basic_ostringstream<TCHAR> status;
     status << processes.size() << _T(" processes");
@@ -360,6 +584,12 @@ bool CreateProcessControls(HWND hWnd)
     }
 
     ResizeLastColumn();
+    HWND header = ListView_GetHeader(hListView);
+    if (!header || !SetWindowSubclass(header, HeaderSubclassProc, kHeaderSubclassId, 0))
+    {
+        return false;
+    }
+
     RefreshProcessList();
     if (!SetTimer(hWnd, kRefreshTimerId, kRefreshIntervalMs, NULL))
     {
@@ -488,6 +718,16 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
             MoveWindow(hStatus, 8, listHeight, width - 8, kStatusHeight, TRUE);
         }
         return 0;
+    }
+    case WM_NOTIFY:
+    {
+        const NMHDR* notification = reinterpret_cast<const NMHDR*>(lParam);
+        if (notification->hwndFrom == hListView && notification->code == LVN_COLUMNCLICK)
+        {
+            OnColumnClick(reinterpret_cast<const NMLISTVIEW*>(lParam)->iSubItem);
+            return 0;
+        }
+        break;
     }
     case WM_TIMER:
         if (wParam == kRefreshTimerId)
