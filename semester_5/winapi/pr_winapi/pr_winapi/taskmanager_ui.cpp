@@ -3,10 +3,8 @@
 #include <windows.h>
 #include <tchar.h>
 #include <commctrl.h>
-#include <commdlg.h>
 #include <shellapi.h>
 #include <shlwapi.h>
-#include <strsafe.h>
 #include <algorithm>
 #include <sstream>
 #include <string>
@@ -16,6 +14,7 @@
 
 #include "resource.h"
 #include "taskmanager_ui.h"
+#include "process_snapshot.h"
 
 struct ProcessInfo
 {
@@ -128,8 +127,8 @@ bool g_sortAscending = true;
 
 LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
 void UpdateActionButtons();
-void EndSelectedProcess(HWND owner);
-void SaveProcessSnapshot(HWND owner);
+void EndSelectedProcess();
+void SaveVisibleProcessSnapshot(HWND owner);
 
 void SetStatusText(const TCHAR* text)
 {
@@ -266,7 +265,7 @@ void UpdateActionButtons()
     }
 }
 
-void EndSelectedProcess(HWND owner)
+void EndSelectedProcess()
 {
     const int row = ListView_GetNextItem(hListView, -1, LVNI_SELECTED);
     if (row < 0)
@@ -282,16 +281,6 @@ void EndSelectedProcess(HWND owner)
         return;
     }
 
-    std::basic_ostringstream<TCHAR> prompt;
-    prompt << _T("End ") << process->second.core.name
-        << _T(" (PID ") << processId
-        << _T(")? Unsaved data may be lost.");
-    if (MessageBox(owner, prompt.str().c_str(), _T("End process"),
-            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
-    {
-        return;
-    }
-
     DWORD error = ERROR_SUCCESS;
     if (!g_core.terminateProcess(processId, &error))
     {
@@ -301,116 +290,11 @@ void EndSelectedProcess(HWND owner)
     SetStatusText(_T("Termination request sent."));
 }
 
-std::basic_string<TCHAR> CsvField(const TCHAR* value)
+void SaveVisibleProcessSnapshot(HWND owner)
 {
-    std::basic_string<TCHAR> field = _T("\"");
-    for (const TCHAR* character = value; *character; ++character)
-    {
-        if (*character == _T('"'))
-        {
-            field += _T("\"\"");
-        }
-        else
-        {
-            field += *character;
-        }
-    }
-    field += _T("\"");
-    return field;
-}
-
-bool WriteLogBytes(HANDLE file, const void* data, size_t byteCount)
-{
-    const BYTE* current = static_cast<const BYTE*>(data);
-    while (byteCount > 0)
-    {
-        const DWORD chunkSize = static_cast<DWORD>(
-            std::min<size_t>(byteCount, MAXDWORD));
-        DWORD written = 0;
-        if (!WriteFile(file, current, chunkSize, &written, nullptr) || written == 0)
-        {
-            if (GetLastError() == ERROR_SUCCESS)
-            {
-                SetLastError(ERROR_WRITE_FAULT);
-            }
-            return false;
-        }
-        current += written;
-        byteCount -= written;
-    }
-    return true;
-}
-
-void SaveProcessSnapshot(HWND owner)
-{
-    std::vector<TCHAR> filePath(32768, 0);
-    StringCchCopy(filePath.data(), filePath.size(), _T("process_snapshot.log"));
-
-    OPENFILENAME dialog{};
-    dialog.lStructSize = sizeof(dialog);
-    dialog.hwndOwner = owner;
-    dialog.lpstrFilter = _T("Log files (*.log)\0*.log\0Text files (*.txt)\0*.txt\0All files (*.*)\0*.*\0\0");
-    dialog.lpstrFile = filePath.data();
-    dialog.nMaxFile = static_cast<DWORD>(filePath.size());
-    dialog.lpstrDefExt = _T("log");
-    dialog.lpstrTitle = _T("Append process snapshot");
-    dialog.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    if (!GetSaveFileName(&dialog))
-    {
-        const DWORD dialogError = CommDlgExtendedError();
-        if (dialogError != 0)
-        {
-            SetStatusError(_T("Could not open snapshot file dialog"), dialogError);
-        }
-        return;
-    }
-
-    HANDLE file = CreateFile(
-        filePath.data(),
-        FILE_APPEND_DATA,
-        FILE_SHARE_READ | FILE_SHARE_WRITE,
-        nullptr,
-        OPEN_ALWAYS,
-        FILE_ATTRIBUTE_NORMAL,
-        nullptr);
-    if (file == INVALID_HANDLE_VALUE)
-    {
-        SetStatusError(_T("Could not open snapshot log"), GetLastError());
-        return;
-    }
-
-    LARGE_INTEGER fileSize{};
-    if (!GetFileSizeEx(file, &fileSize))
-    {
-        const DWORD error = GetLastError();
-        CloseHandle(file);
-        SetStatusError(_T("Could not inspect snapshot log"), error);
-        return;
-    }
-    if (fileSize.QuadPart == 0)
-    {
-        const BYTE unicodeBom[] = { 0xFF, 0xFE };
-        if (!WriteLogBytes(file, unicodeBom, sizeof(unicodeBom)))
-        {
-            const DWORD error = GetLastError();
-            CloseHandle(file);
-            SetStatusError(_T("Could not write snapshot log"), error);
-            return;
-        }
-    }
-
-    SYSTEMTIME now{};
-    GetLocalTime(&now);
-    TCHAR timestamp[32]{};
-    StringCchPrintf(timestamp, ARRAYSIZE(timestamp),
-        _T("%04u-%02u-%02u %02u:%02u:%02u"),
-        now.wYear, now.wMonth, now.wDay,
-        now.wHour, now.wMinute, now.wSecond);
-
-    std::basic_ostringstream<TCHAR> contents;
-    contents << _T("Snapshot,") << CsvField(timestamp) << _T("\r\n")
-        << _T("Process,PID,Memory,Threads,Parent PID,Lifetime\r\n");
+    std::vector<ProcessSnapshotRow> rows;
     const int count = ListView_GetItemCount(hListView);
+    rows.reserve(count);
     for (int row = 0; row < count; ++row)
     {
         const DWORD processId = GetRowProcessId(row);
@@ -421,25 +305,28 @@ void SaveProcessSnapshot(HWND owner)
         }
 
         const ProcessInfo& info = process->second;
-        contents << CsvField(info.core.name) << _T(",")
-            << processId << _T(",")
-            << CsvField(info.memory.c_str()) << _T(",")
-            << info.core.threadCount << _T(",")
-            << info.core.parentProcessId << _T(",")
-            << CsvField(info.lifetime.c_str()) << _T("\r\n");
+        rows.push_back({
+            info.core.name,
+            processId,
+            info.memory,
+            info.core.threadCount,
+            info.core.parentProcessId,
+            info.lifetime
+        });
     }
 
-    const std::basic_string<TCHAR> text = contents.str();
-    if (!WriteLogBytes(file, text.data(), text.size() * sizeof(TCHAR)))
+    const ProcessSnapshotResult result = AppendProcessSnapshot(owner, rows);
+    switch (result.status)
     {
-        const DWORD error = GetLastError();
-        CloseHandle(file);
-        SetStatusError(_T("Could not write snapshot log"), error);
-        return;
+    case ProcessSnapshotStatus::appended:
+        SetStatusText(_T("Snapshot appended to the selected log file."));
+        break;
+    case ProcessSnapshotStatus::cancelled:
+        break;
+    case ProcessSnapshotStatus::failed:
+        SetStatusError(result.operation, result.error);
+        break;
     }
-
-    CloseHandle(file);
-    SetStatusText(_T("Snapshot appended to the selected log file."));
 }
 
 bool IsListSorted()
@@ -820,17 +707,6 @@ int RunTaskManagerUI(HINSTANCE hInstance, int nCmdShow, const TaskCoreApi& taskC
         return 1;
     }
 
-    // The parameters to CreateWindowEx explained:
-    // WS_EX_OVERLAPPEDWINDOW : An optional extended window style.
-    // szWindowClass: the name of the application
-    // szTitle: the text that appears in the title bar
-    // WS_OVERLAPPEDWINDOW: the type of window to create
-    // CW_USEDEFAULT, CW_USEDEFAULT: initial position (x, y)
-    // 500, 100: initial size (width, height)
-    // NULL: the parent of this window
-    // NULL: this application does not have a menu bar
-    // hInstance: the first parameter from WinMain
-    // NULL: not used in this application
     HWND hWnd = CreateWindowEx(
         WS_EX_OVERLAPPEDWINDOW,
         szWindowClass,
@@ -861,14 +737,11 @@ int RunTaskManagerUI(HINSTANCE hInstance, int nCmdShow, const TaskCoreApi& taskC
         return 1;
     }
 
-    // The parameters to ShowWindow explained:
-    // hWnd: the value returned from CreateWindowEx
-    // nCmdShow: the fourth parameter from WinMain
     ShowWindow(hWnd,
         nCmdShow);
     UpdateWindow(hWnd);
 
-    // Main message loop:
+    // Main message loop
     MSG msg;
     while (GetMessage(&msg, NULL, 0, 0))
     {
@@ -944,10 +817,10 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
             switch (LOWORD(wParam))
             {
             case kEndProcessButtonId:
-                EndSelectedProcess(hWnd);
+                EndSelectedProcess();
                 return 0;
             case kSnapshotButtonId:
-                SaveProcessSnapshot(hWnd);
+                SaveVisibleProcessSnapshot(hWnd);
                 return 0;
             default:
                 break;

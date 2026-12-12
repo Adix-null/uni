@@ -2,9 +2,9 @@ CXX ?= g++
 
 TARGET := pr_winapi.exe
 BUILD_DIR := build
-CORE_TARGET := $(BUILD_DIR)\taskcore.dll
-APP_TARGET := $(BUILD_DIR)\$(TARGET)
-SOURCES := pr_winapi\main.cpp pr_winapi\taskmanager_ui.cpp
+CORE_TARGET := taskcore.dll
+APP_TARGET := $(TARGET)
+SOURCES := pr_winapi\main.cpp pr_winapi\taskmanager_ui.cpp pr_winapi\process_snapshot.cpp
 CORE_SOURCE := pr_winapi\taskcore\taskcore.cpp
 CORE_DEPS := pr_winapi\taskcore\taskcore.h
 
@@ -14,7 +14,7 @@ LDLIBS := -lcomctl32 -lcomdlg32 -luxtheme -lgdiplus -lshlwapi -lshell32 -lole32 
 CORE_LDLIBS := -lpsapi -lkernel32
 RC_SOURCE := pr_winapi\pr_winapi.rc
 RC_DEPS := pr_winapi\resource.h $(wildcard pr_winapi/image_resources/*)
-APP_DEPS := pr_winapi\resource.h pr_winapi\taskmanager_ui.h $(CORE_DEPS)
+APP_DEPS := pr_winapi\resource.h pr_winapi\taskmanager_ui.h pr_winapi\process_snapshot.h $(CORE_DEPS)
 RESOURCE_OBJ := $(BUILD_DIR)\resources.o
 
 .PHONY: all run clean
@@ -37,4 +37,6 @@ run: all
 	@cmd.exe /c start "" "$(APP_TARGET)"
 
 clean:
+	@if exist "$(APP_TARGET)" del /q "$(APP_TARGET)"
+	@if exist "$(CORE_TARGET)" del /q "$(CORE_TARGET)"
 	@if exist "$(BUILD_DIR)" rmdir /s /q "$(BUILD_DIR)"
