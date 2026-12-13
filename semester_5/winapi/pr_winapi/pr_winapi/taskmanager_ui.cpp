@@ -1,4 +1,3 @@
-// Window, controls, and process-list presentation.
 #define NOMINMAX
 #include <windows.h>
 #include <tchar.h>
