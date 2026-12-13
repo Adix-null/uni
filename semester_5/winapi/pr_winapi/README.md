@@ -1,17 +1,18 @@
 # Simple Task Manager
 
-A Win32 process viewer. `main.cpp` loads `taskcore.dll` at runtime, while
-`taskmanager_ui.cpp` contains the window, controls, and process-list UI.
-`process_snapshot.cpp` handles writing timestamped CSV snapshots. The DLL provides process enumeration, metrics, formatting, sorting, and process
-termination. The UI can end a selected process immediately or append a snapshot to a chosen log file.
+My project is a process viewer. `main.cpp` loads `taskcore.dll` at runtime, while `taskmanager_ui.cpp` contains the window, controls, and process-list UI. `process_snapshot.cpp` handles writing timestamped CSV snapshots. The DLL provides process listing, metrics, formatting, sorting, and process termination. You can sort process metrics columns, end a selected process immediately (except itself and some important system ones) or append a snapshot to a chosen log file.
 
-From the containing folder,
-Run the program with:
+First, if it's not setup already, include mingw32 in PATH:
+```
+set "PATH=C:\Program Files\CodeBlocks\MinGW\bin;%PATH%"
+```
+
+Then from the containing folder, run the program with:
 ```
 .\pr_winapi.exe
 ```
 
-Build and run with:
+Or build and run with:
 
 ```
 mingw32-make run
