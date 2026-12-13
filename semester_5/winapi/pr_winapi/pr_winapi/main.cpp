@@ -3,7 +3,7 @@
 #include <cstring>
 #include <string>
 
-#include "taskcore/taskcore.h"
+#include "TaskManager/taskcore.h"
 #include "taskmanager_ui.h"
 
 namespace
@@ -28,15 +28,15 @@ bool LoadTaskCore(HMODULE& module, TaskCoreApi& api, const char*& failedStep)
     }
 
     wchar_t* lastSlash = wcsrchr(path, L'\\');
-    if (!lastSlash || wcslen(path) + wcslen(L"taskcore.dll") >= ARRAYSIZE(path))
+    if (!lastSlash || wcslen(path) + wcslen(L"TaskManager.dll") >= ARRAYSIZE(path))
     {
-        failedStep = "Build taskcore.dll path";
+        failedStep = "Build TaskManager.dll path";
         return false;
     }
     *(lastSlash + 1) = L'\0';
-    wcscat(path, L"taskcore.dll");
+    wcscat(path, L"TaskManager.dll");
 
-    failedStep = "LoadLibrary(taskcore.dll)";
+    failedStep = "LoadLibrary(TaskManager.dll)";
     module = LoadLibraryW(path);
     if (!module)
     {
@@ -71,7 +71,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int showCommand)
     const char* failedStep = nullptr;
     if (!LoadTaskCore(taskCoreModule, taskCore, failedStep))
     {
-        const std::string message = std::string("Could not load taskcore.dll (")
+        const std::string message = std::string("Could not load TaskManager.dll (")
             + (failedStep ? failedStep : "unknown step")
             + ").\nMake sure it is in the same folder as the executable.";
         MessageBoxA(nullptr, message.c_str(), "Task Manager", MB_OK | MB_ICONERROR);

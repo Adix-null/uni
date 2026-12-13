@@ -1,12 +1,12 @@
 CXX ?= g++
 
-TARGET := pr_winapi.exe
+TARGET := TaskManager.exe
 BUILD_DIR := build
-CORE_TARGET := taskcore.dll
+CORE_TARGET := TaskManager.dll
 APP_TARGET := $(TARGET)
 SOURCES := pr_winapi\main.cpp pr_winapi\taskmanager_ui.cpp pr_winapi\process_snapshot.cpp
-CORE_SOURCE := pr_winapi\taskcore\taskcore.cpp
-CORE_DEPS := pr_winapi\taskcore\taskcore.h
+CORE_SOURCE := pr_winapi\TaskManager\taskcore.cpp
+CORE_DEPS := pr_winapi\TaskManager\taskcore.h
 
 CXXFLAGS := -std=c++20 -Wall -Wextra -O2 -DNDEBUG
 CPPFLAGS := -DUNICODE -D_UNICODE

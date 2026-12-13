@@ -1,7 +1,7 @@
-# Simple Task Manager
+# TaskManager
 
 ### Overview of file structure
-`main.cpp` loads `taskcore.dll` at runtime, while `taskmanager_ui.cpp` contains the window, controls, and process-list UI. `process_snapshot.cpp` handles writing timestamped CSV snapshots. The DLL provides process listing, metrics, formatting, sorting, and process termination. The Makefile builds the executable and `taskcore.dll` in the project directory.
+`main.cpp` loads `TaskManager.dll` at runtime, while `taskmanager_ui.cpp` contains the window, controls, and process-list UI. `process_snapshot.cpp` handles writing timestamped CSV snapshots. The DLL code is in `pr_winapi/TaskManager/` and provides process listing, metrics, formatting, sorting, and process termination. The Makefile builds `TaskManager.exe` and `TaskManager.dll` in the project directory.
 
 
 ### UI
@@ -14,12 +14,11 @@ set "PATH=C:\Program Files\CodeBlocks\MinGW\bin;%PATH%"
 ```
 
 Then from the containing folder, build and run the program with:
-
 ```
 mingw32-make run
 ```
 
 Or just run with:
 ```
-.\pr_winapi.exe
+.\TaskManager.exe
 ```
