@@ -1,7 +1,7 @@
 # TaskManager
 
 ### Overview of file structure
-`main.cpp` loads `TaskManager.dll` at runtime, while `taskmanager_ui.cpp` contains the window, controls, and process-list UI. `process_snapshot.cpp` handles writing timestamped CSV snapshots. The DLL code is in `pr_winapi/TaskManager/` and provides process listing, metrics, formatting, sorting, and process termination. The Makefile builds `TaskManager.exe` and `TaskManager.dll` in the project directory.
+`main.cpp` loads `TaskManager.dll` at runtime, while `taskmanager_ui.cpp` contains the window, controls, and process-list UI. `process_snapshot.cpp` handles writing timestamped CSV snapshots. The DLL code is in `taskmanager/TaskManager/` and provides process listing, metrics, formatting, sorting, and process termination. The Makefile builds `TaskManager.exe` and `TaskManager.dll` in the project directory.
 
 
 ### UI

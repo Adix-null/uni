@@ -4,17 +4,17 @@ TARGET := TaskManager.exe
 BUILD_DIR := build
 CORE_TARGET := TaskManager.dll
 APP_TARGET := $(TARGET)
-SOURCES := pr_winapi\main.cpp pr_winapi\taskmanager_ui.cpp pr_winapi\process_snapshot.cpp
-CORE_SOURCE := pr_winapi\TaskManager\taskcore.cpp
-CORE_DEPS := pr_winapi\TaskManager\taskcore.h
+SOURCES := taskmanager\main.cpp taskmanager\taskmanager_ui.cpp taskmanager\process_snapshot.cpp
+CORE_SOURCE := taskmanager\TaskManager\taskcore.cpp
+CORE_DEPS := taskmanager\TaskManager\taskcore.h
 
 CXXFLAGS := -std=c++20 -Wall -Wextra -O2 -DNDEBUG
 CPPFLAGS := -DUNICODE -D_UNICODE
 LDLIBS := -lcomctl32 -lcomdlg32 -luxtheme -lgdiplus -lshlwapi -lshell32 -lole32 -lgdi32 -luser32 -lkernel32
 CORE_LDLIBS := -lpsapi -lkernel32
-RC_SOURCE := pr_winapi\pr_winapi.rc
-RC_DEPS := pr_winapi\resource.h $(wildcard pr_winapi/image_resources/*)
-APP_DEPS := pr_winapi\resource.h pr_winapi\taskmanager_ui.h pr_winapi\process_snapshot.h $(CORE_DEPS)
+RC_SOURCE := taskmanager\taskmanager.rc
+RC_DEPS := taskmanager\resource.h $(wildcard taskmanager/image_resources/*)
+APP_DEPS := taskmanager\resource.h taskmanager\taskmanager_ui.h taskmanager\process_snapshot.h $(CORE_DEPS)
 RESOURCE_OBJ := $(BUILD_DIR)\resources.o
 
 .PHONY: all run clean
@@ -31,7 +31,7 @@ $(CORE_TARGET): $(CORE_SOURCE) $(CORE_DEPS) | $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -shared -static-libgcc -static-libstdc++ $(CORE_SOURCE) -o $@ $(CORE_LDLIBS)
 
 $(RESOURCE_OBJ): $(RC_SOURCE) $(RC_DEPS) | $(BUILD_DIR)
-	windres $(CPPFLAGS) -I pr_winapi -i $< -o $@
+	windres $(CPPFLAGS) -I taskmanager -i $< -o $@
 
 run: all
 	@cmd.exe /c start "" "$(APP_TARGET)"
